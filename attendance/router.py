@@ -40,9 +40,10 @@ async def home(
     ):
     query = "SELECT * FROM workdays WHERE 1=1"
     params = []
-    if start_date:
-        query += " AND date >= ?"
-        params.append(start_date)
+    if not start_date:
+        start_date = datetime.today().replace(day=1)
+    query += " AND date >= ?"
+    params.append(start_date)
     if end_date:
         query += " AND date <= ?"
         # Adjust end_date to include the full day by adding 1 day and using <
@@ -179,12 +180,15 @@ async def export_excel(
 ):
     query = "SELECT * FROM workdays WHERE 1=1"
     params = []
-    if start_date:
-        query += " AND date >= ?"
-        params.append(start_date)
+    if not start_date:
+        start_date = datetime.today().replace(day=1)
+    query += " AND date >= ?"
+    params.append(start_date)
     if end_date:
         query += " AND date <= ?"
-        params.append(end_date)
+        # Adjust end_date to include the full day by adding 1 day and using <
+        end_date_plus_one = (datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+        params.append(end_date_plus_one)
     if driver_name:
         query += " AND driver_name LIKE ?"
         params.append(f"%{driver_name}%")
@@ -288,12 +292,15 @@ async def export_pdf(
 ):
     query = "SELECT * FROM workdays WHERE 1=1"
     params = []
-    if start_date:
-        query += " AND date >= ?"
-        params.append(start_date)
+    if not start_date:
+        start_date = datetime.today().replace(day=1)
+    query += " AND date >= ?"
+    params.append(start_date)
     if end_date:
         query += " AND date <= ?"
-        params.append(end_date)
+        # Adjust end_date to include the full day by adding 1 day and using <
+        end_date_plus_one = (datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)).strftime("%Y-%m-%d")
+        params.append(end_date_plus_one)
     if driver_name:
         query += " AND driver_name LIKE ?"
         params.append(f"%{driver_name}%")
