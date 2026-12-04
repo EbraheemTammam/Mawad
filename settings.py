@@ -1,30 +1,38 @@
+"""Application-wide configuration: paths, server address and logging."""
+
 import logging
+import os
+import sys
+from pathlib import Path
 
-class CustomFormatter(logging.Formatter):
-    grey = "\x1b[38;21m"
-    green = "\x1b[32m"
-    reset = "\x1b[0m"
+# When bundled with PyInstaller, read-only resources (templates, static files)
+# are unpacked to a temp dir (``sys._MEIPASS``), while user data (the database)
+# must live next to the executable so it survives between runs.
+FROZEN = getattr(sys, "frozen", False)
+PROJECT_DIR = Path(__file__).resolve().parent
+RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", PROJECT_DIR))
+DATA_DIR = Path(sys.executable).resolve().parent if FROZEN else PROJECT_DIR
 
-    FORMATS = {
-        logging.DEBUG: grey + "%(asctime)s - %(levelname)s" + reset +":\t %(message)s",
-        logging.INFO: green + "%(levelname)s" + reset + ":\t %(message)s",
-        logging.WARNING: grey + "%(asctime)s - %(levelname)s" + reset + ":\t %(message)s",
-        logging.ERROR: grey + "%(asctime)s - %(levelname)s" + reset + ":\t %(message)s",
-        logging.CRITICAL: grey + "%(asctime)s - %(levelname)s" + reset + ":\t %(message)s",
-    }
+DB_PATH = DATA_DIR / "db.sqlite3"
+TEMPLATES_DIR = RESOURCE_DIR / "templates"
+STATIC_DIR = RESOURCE_DIR / "static"
+FONT_PATH = STATIC_DIR / "fonts" / "Amiri-Regular.ttf"
 
-    def format(self, record):
-        log_fmt = self.FORMATS.get(record.levelno)
-        formatter = logging.Formatter(log_fmt)
-        return formatter.format(record)
+HOST = "127.0.0.1"
+PORT = 8080
 
-# Set up the logger
-logger = logging.getLogger()
-logger.setLevel(logging.DEBUG)
+APP_TITLE = "WorkDay Tracker"
+REPORT_TITLE = "بيان عدد ساعات عمل لودر أحمد تمام بشركة مواد لتدوير المخلفات"
 
-# Create a custom console handler and set the formatter
-console_handler = logging.StreamHandler()
-console_handler.setFormatter(CustomFormatter())
+# A windowed (console=False) PyInstaller build has no stdout/stderr, which
+# crashes uvicorn's log formatter. Point them at the null device instead.
+for _stream in ("stdout", "stderr"):
+    if getattr(sys, _stream) is None:
+        setattr(sys, _stream, open(os.devnull, "w", encoding="utf-8"))
 
-# Add the handler to the logger
-logger.addHandler(console_handler)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)-8s %(name)s: %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("mawad")

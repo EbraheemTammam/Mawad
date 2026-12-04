@@ -1,385 +1,307 @@
-{% extends "base.html" %} {% block title %}أيام العمل - متتبع{% endblock %} {%
-block content %}
-<!-- Filter and Create Forms (Side by Side Above Table) -->
-<div class="flex flex-col md:flex-row gap-6 mb-6">
-  <!-- Create Form -->
-  <div class="bg-white p-6 rounded-lg shadow-md flex-1">
-    <h2 class="text-xl font-semibold mb-4 text-right">تسجيل يوم عمل جديد</h2>
-    <form
-      method="post"
-      action="/create"
-      class="grid grid-cols-1 md:grid-cols-2 gap-4"
-    >
-      <div>
-        <label class="block text-gray-700 text-right">التاريخ</label>
-        <input
-          type="date"
-          name="date"
-          required
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">وقت البداية</label>
-        <input
-          type="time"
-          name="start_time"
-          required
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">وقت النهاية</label>
-        <input
-          type="time"
-          name="end_time"
-          required
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">ساعات الاستراحة</label>
-        <input
-          type="number"
-          step="0.1"
-          name="break_hours"
-          required
-          class="w-full p-2 border rounded-md text-right"
-          placeholder="مثال: 1.5"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">اسم السائق</label>
-        <input
-          type="text"
-          name="driver_name"
-          required
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">ملاحظات</label>
-        <input
-          type="text"
-          name="notes"
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div class="md:col-span-2">
-        <button
-          type="submit"
-          class="bg-green-500 text-white px-4 py-2 rounded-md hover:bg-green-600 w-full"
-        >
-          إضافة
-        </button>
-      </div>
-    </form>
-  </div>
+{% extends "base.html" %}
 
-  <!-- Filter Form -->
-  <div class="bg-white p-6 rounded-lg shadow-md flex-1">
-    <h2 class="text-xl font-semibold mb-4 text-right">تصفية أيام العمل</h2>
-    <form method="get" class="grid grid-cols-1 gap-4">
-      <div>
-        <label class="block text-gray-700 text-right">تاريخ البداية</label>
-        <input
-          type="date"
-          name="start_date"
-          value="{{ start_date or '' }}"
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">تاريخ النهاية</label>
-        <input
-          type="date"
-          name="end_date"
-          value="{{ end_date or '' }}"
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">اسم السائق</label>
-        <input
-          type="text"
-          name="driver_name"
-          value="{{ driver_name or '' }}"
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <button
-          type="submit"
-          class="bg-blue-500 text-white px-4 py-2 rounded-md hover:bg-blue-600 w-full"
-        >
-          تصفية
+{% macro workday_fields(prefix, defaults={}) %}
+<div class="field">
+  <label for="{{ prefix }}-date">التاريخ</label>
+  <input id="{{ prefix }}-date" type="date" name="date" value="{{ defaults.date or '' }}" required />
+</div>
+<div class="field">
+  <label for="{{ prefix }}-driver">اسم السائق</label>
+  <input id="{{ prefix }}-driver" type="text" name="driver_name" list="drivers" autocomplete="off" required />
+</div>
+<div class="field">
+  <label for="{{ prefix }}-start">وقت البداية</label>
+  <input id="{{ prefix }}-start" type="time" name="start_time" value="{{ defaults.start_time or '' }}" required />
+</div>
+<div class="field">
+  <label for="{{ prefix }}-end">وقت النهاية</label>
+  <input id="{{ prefix }}-end" type="time" name="end_time" value="{{ defaults.end_time or '' }}" required />
+</div>
+<div class="field">
+  <label for="{{ prefix }}-break">ساعات الاستراحة</label>
+  <input id="{{ prefix }}-break" type="number" name="break_hours" min="0" step="0.05" inputmode="decimal" placeholder="مثال: 1.5" value="{{ defaults.break_hours if defaults.break_hours is defined else '' }}" required />
+</div>
+<div class="field">
+  <label for="{{ prefix }}-notes">ملاحظات</label>
+  <input id="{{ prefix }}-notes" type="text" name="notes" />
+</div>
+<p class="form-preview span-full" data-preview aria-live="polite"></p>
+{% endmacro %}
+
+{% block content %}
+{% set avg_minutes = (sum_work_minutes / days_count) | round | int if days_count else 0 %}
+
+<!-- Summary -->
+<section class="stats" aria-label="ملخص">
+  <article class="stat">
+    <span class="stat__icon stat__icon--blue"><svg class="icon"><use href="#i-calendar" /></svg></span>
+    <div>
+      <p class="stat__label">أيام العمل</p>
+      <p class="stat__value">{{ days_count }}</p>
+    </div>
+  </article>
+  <article class="stat">
+    <span class="stat__icon stat__icon--green"><svg class="icon"><use href="#i-clock" /></svg></span>
+    <div>
+      <p class="stat__label">إجمالي ساعات العمل</p>
+      <p class="stat__value">{{ sum_work_minutes | hm }} <small>({{ sum_work_hours | round(2) }})</small></p>
+    </div>
+  </article>
+  <article class="stat">
+    <span class="stat__icon stat__icon--amber"><svg class="icon"><use href="#i-timer" /></svg></span>
+    <div>
+      <p class="stat__label">إجمالي الدقائق</p>
+      <p class="stat__value">{{ "{:,}".format(sum_work_minutes) }}</p>
+    </div>
+  </article>
+  <article class="stat">
+    <span class="stat__icon stat__icon--violet"><svg class="icon"><use href="#i-gauge" /></svg></span>
+    <div>
+      <p class="stat__label">متوسط اليوم</p>
+      <p class="stat__value">{{ avg_minutes | hm }}</p>
+    </div>
+  </article>
+</section>
+
+<div class="grid-2">
+  <!-- Create -->
+  <section class="card">
+    <header class="card__header">
+      <h2 class="card__title"><svg class="icon"><use href="#i-plus" /></svg>تسجيل يوم عمل جديد</h2>
+    </header>
+    <form method="post" action="{{ url_for('create_workday') }}" class="form-grid" data-workday-form>
+      {{ workday_fields("create", {"date": now().date().isoformat()}) }}
+      <div class="span-full">
+        <button type="submit" class="btn btn--primary btn--block">
+          <svg class="icon"><use href="#i-plus" /></svg>إضافة
         </button>
       </div>
     </form>
-  </div>
+  </section>
+
+  <!-- Filter -->
+  <section class="card">
+    <header class="card__header">
+      <h2 class="card__title"><svg class="icon"><use href="#i-filter" /></svg>تصفية أيام العمل</h2>
+    </header>
+    <form method="get" action="{{ url_for('home') }}" class="form-grid form-grid--single">
+      <div class="field">
+        <label for="filter-start">تاريخ البداية</label>
+        <input id="filter-start" type="date" name="start_date" value="{{ start_date.isoformat() }}" />
+      </div>
+      <div class="field">
+        <label for="filter-end">تاريخ النهاية</label>
+        <input id="filter-end" type="date" name="end_date" value="{{ filters.end_date.isoformat() if filters.end_date else '' }}" />
+      </div>
+      <div class="field">
+        <label for="filter-driver">اسم السائق</label>
+        <input id="filter-driver" type="search" name="driver_name" list="drivers" autocomplete="off" value="{{ filters.driver_name or '' }}" />
+      </div>
+      <div class="actions">
+        <button type="submit" class="btn btn--primary">
+          <svg class="icon"><use href="#i-filter" /></svg>تصفية
+        </button>
+        <a href="{{ url_for('home') }}" class="btn btn--ghost">
+          <svg class="icon"><use href="#i-reset" /></svg>إعادة تعيين
+        </a>
+      </div>
+    </form>
+  </section>
 </div>
 
-<!-- WorkDay Table -->
-<div
-  class="bg-white overflow-scroll p-6 rounded-lg shadow-md md:overflow-hidden"
->
-  <div
-    class="flex flex-col gap-4 md:flex-row md:gap-2 items-center justify-between mb-4"
-  >
-    <!-- Heading -->
-    <h2 class="text-xl font-semibold text-right">
-      بيان عدد ساعات عمل لودر أحمد تمام بشركة مواد لتدوير المخلفات
-    </h2>
-    <form
-      method="post"
-      class="flex flex-col w-full justify-end gap-4 md:flex-row"
-    >
-      <input type="hidden" name="start_date" value="{{ start_date or '' }}" />
-      <input type="hidden" name="end_date" value="{{ end_date or '' }}" />
-      <input type="hidden" name="driver_name" value="{{ driver_name or '' }}" />
-      <input
-        type="text"
-        name="title"
-        placeholder="عنوان الملف"
-        required
-        class="p-2 border rounded-md text-right md:w-auto"
-      />
-      <button
-        type="submit"
-        formaction="/export_excel"
-        class="bg-green-600 text-white px-4 rounded-md hover:bg-green-700 p-4 md:p-0 md:px-4"
-      >
-        <i class="fas fa-file-excel ml-2"></i>تصدير إلى Excel
+<!-- Table -->
+<section class="card card--flush">
+  <header class="card__header card__header--table">
+    <h2 class="card__title">{{ report_title }}</h2>
+    <form method="post" class="export">
+      <input type="hidden" name="start_date" value="{{ start_date.isoformat() }}" />
+      <input type="hidden" name="end_date" value="{{ filters.end_date.isoformat() if filters.end_date else '' }}" />
+      <input type="hidden" name="driver_name" value="{{ filters.driver_name or '' }}" />
+      <input type="text" name="title" placeholder="عنوان الملف" aria-label="عنوان الملف" required />
+      <button type="submit" formaction="{{ url_for('export_excel') }}" class="btn btn--excel">
+        <svg class="icon"><use href="#i-sheet" /></svg>Excel
       </button>
-      <button
-        type="submit"
-        formaction="/export_pdf"
-        class="bg-red-600 text-white rounded-md hover:bg-green-700 p-4 md:p-0 md:px-4"
-      >
-        <i class="fas fa-file-pdf ml-2"></i>تصدير إلى Pdf
+      <button type="submit" formaction="{{ url_for('export_pdf') }}" class="btn btn--pdf">
+        <svg class="icon"><use href="#i-file" /></svg>PDF
       </button>
     </form>
-  </div>
+  </header>
 
-  <div class="overflow-x-auto">
-    <table class="min-w-full border">
-      <thead class="bg-gray-200">
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
         <tr>
-          <th class="py-2 px-4 border text-gray-700">م</th>
-          <th class="py-2 px-4 border text-gray-700">التاريخ</th>
-          <th class="py-2 px-4 border text-gray-700">اليوم</th>
-          <th class="py-2 px-4 border text-gray-700">وقت البداية</th>
-          <th class="py-2 px-4 border text-gray-700">وقت النهاية</th>
-          <th class="py-2 px-4 border text-gray-700">ساعات الاستراحة</th>
-          <th class="py-2 px-4 border text-gray-700">ساعات العمل</th>
-          <th class="py-2 px-4 border text-gray-700">اسم السائق</th>
-          <th class="py-2 px-4 border text-gray-700">ملاحظات</th>
-          <th class="py-2 px-4 border text-gray-700">الإجراءات</th>
+          <th>م</th>
+          <th>التاريخ</th>
+          <th>اليوم</th>
+          <th>وقت البداية</th>
+          <th>وقت النهاية</th>
+          <th>ساعات الاستراحة</th>
+          <th>ساعات العمل</th>
+          <th>دقائق</th>
+          <th>اسم السائق</th>
+          <th>ملاحظات</th>
+          <th><span class="sr-only">الإجراءات</span></th>
         </tr>
       </thead>
-      <tbody class="bg-white">
+      <tbody>
         {% for workday in workdays %}
-        <tr
-          data-id="{{ workday.id }}"
-          class="{{ loop.cycle('bg-blue-50 text-blue-600',
-                                                              'bg-green-50  text-green-600',
-                                                              'bg-yellow-50  text-yellow-600 ',
-                                                              'bg-purple-50  text-purple-600 ',
-                                                              'bg-pink-50  text-pink-600 ') | safe }} hover:bg-gray-100  text-center align-middle"
-        >
-          <td class="py-2 px-4 border">{{ loop.index }}</td>
-          <td class="py-2 px-4 border">
-            {{ workday.date.strftime('%Y-%m-%d') }}
-          </td>
-          <td class="py-2 px-4 border">{{ workday.weekday }}</td>
-          <td class="py-2 px-4 border">
-            {{ workday.start_time.strftime('%I:%M %p') }}
-          </td>
-          <td class="py-2 px-4 border">
-            {{ workday.end_time.strftime('%I:%M %p') }}
-          </td>
-          <td class="py-2 px-4 border">
-            {{ (workday.break_hours.total_seconds() / 3600) | float | round(2) }}
-          </td>
-          <td class="py-2 px-4 border">
-            {{ (workday.work_hours.total_seconds() / 3600) | float | round(2) }}
-          </td>
-          <td class="py-2 px-4 border">{{ workday.driver_name }}</td>
-          <td class="py-2 px-4 border">{{ workday.notes }}</td>
-          <td class="py-2 px-4 border">
+        <tr>
+          <td class="muted">{{ loop.index }}</td>
+          <td class="nowrap">{{ workday.date.strftime('%Y-%m-%d') }}</td>
+          <td>{{ workday.weekday }}</td>
+          <td class="nowrap">{{ workday.start_time | time_ar }}</td>
+          <td class="nowrap">{{ workday.end_time | time_ar }}</td>
+          <td>{{ workday.break_hours | hours | round(2) }}</td>
+          <td><span class="pill">{{ workday.work_minutes | hm }}</span></td>
+          <td>{{ workday.work_minutes }}</td>
+          <td>{{ workday.driver_name }}</td>
+          <td class="notes">{{ workday.notes }}</td>
+          <td class="row-actions">
             <button
-              onclick="showModal('{{ workday.id }}')"
-              class="text-yellow-500 hover:text-yellow-600 ml-2"
+              type="button"
+              class="btn btn--icon btn--ghost"
+              title="تعديل"
+              aria-label="تعديل"
+              data-edit='{{ {
+                "action": url_for("update_workday", id=workday.id) | string,
+                "date": workday.date.strftime("%Y-%m-%d"),
+                "start_time": workday.start_time.strftime("%H:%M"),
+                "end_time": workday.end_time.strftime("%H:%M"),
+                "break_hours": workday.break_hours | hours | round(2),
+                "driver_name": workday.driver_name,
+                "notes": workday.notes,
+              } | tojson }}'
             >
-              <i class="fas fa-edit"></i>
+              <svg class="icon"><use href="#i-pencil" /></svg>
             </button>
-            <form
-              method="post"
-              action="/delete/{{ workday.id }}"
-              class="inline"
-            >
-              <button type="submit" class="text-red-500 hover:text-red-600">
-                <i class="fas fa-trash"></i>
+            <form method="post" action="{{ url_for('delete_workday', id=workday.id) }}" data-confirm="حذف سجل يوم {{ workday.date.strftime('%Y-%m-%d') }}؟">
+              <button type="submit" class="btn btn--icon btn--ghost btn--danger" title="حذف" aria-label="حذف">
+                <svg class="icon"><use href="#i-trash" /></svg>
               </button>
             </form>
           </td>
         </tr>
-        {% endfor %}
-        <tr class="bg-gradient-to-r from-gray-200 to-gray-300 font-bold">
-          <td colspan="6" class="py-2 px-4 border text-gray-800">
-            مجموع الساعات
-          </td>
-          <td colspan="4" class="py-2 px-4 border text-teal-700">
-            {{ sum_work_hours | round(2) }}
-          </td>
-        </tr>
-        {% if not workdays %}
+        {% else %}
         <tr>
-          <td colspan="9" class="py-2 px-4 text-center text-gray-500">
-            لا توجد سجلات.
-          </td>
+          <td colspan="11" class="empty">لا توجد سجلات.</td>
         </tr>
-        {% endif %}
+        {% endfor %}
       </tbody>
+      {% if workdays %}
+      <tfoot>
+        <tr>
+          <td colspan="6">المجموع</td>
+          <td>{{ sum_work_hours | round(2) }}</td>
+          <td>{{ sum_work_minutes }}</td>
+          <td colspan="3"></td>
+        </tr>
+      </tfoot>
+      {% endif %}
     </table>
   </div>
-</div>
+</section>
 
-<!-- Update Modal -->
-<div id="updateModal" class="modal">
-  <div class="modal-content">
-    <h2 class="text-xl font-semibold mb-4 text-right">تعديل يوم عمل</h2>
-    <form
-      id="updateForm"
-      method="post"
-      class="grid grid-cols-1 md:grid-cols-2 gap-4"
-    >
-      <div>
-        <label class="block text-gray-700 text-right">التاريخ</label>
-        <input
-          type="date"
-          name="date"
-          required
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">وقت البداية</label>
-        <input
-          type="time"
-          name="start_time"
-          required
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">وقت النهاية</label>
-        <input
-          type="time"
-          name="end_time"
-          required
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">ساعات الاستراحة</label>
-        <input
-          type="number"
-          step="0.1"
-          name="break_hours"
-          required
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">اسم السائق</label>
-        <input
-          type="text"
-          name="driver_name"
-          required
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div>
-        <label class="block text-gray-700 text-right">ملاحظات</label>
-        <input
-          type="text"
-          name="notes"
-          class="w-full p-2 border rounded-md text-right"
-        />
-      </div>
-      <div class="md:col-span-2 flex justify-end gap-2">
-        <button
-          type="submit"
-          class="bg-yellow-500 text-white px-4 py-2 rounded-md hover:bg-yellow-600"
-        >
-          حفظ
-        </button>
-        <button
-          type="button"
-          onclick="hideModal()"
-          class="bg-gray-500 text-white px-4 py-2 rounded-md hover:bg-gray-600"
-        >
-          إلغاء
-        </button>
-      </div>
-    </form>
-  </div>
-</div>
+<datalist id="drivers">
+  {% for name in drivers %}<option value="{{ name }}"></option>{% endfor %}
+</datalist>
 
+<!-- Edit dialog -->
+<dialog id="editDialog" class="dialog" aria-labelledby="editTitle">
+  <form method="post" class="form-grid" data-workday-form>
+    <header class="dialog__header span-full">
+      <h2 id="editTitle" class="card__title"><svg class="icon"><use href="#i-pencil" /></svg>تعديل يوم عمل</h2>
+      <button type="button" class="btn btn--icon btn--ghost" data-close aria-label="إغلاق">
+        <svg class="icon"><use href="#i-x" /></svg>
+      </button>
+    </header>
+    {{ workday_fields("edit") }}
+    <div class="actions span-full">
+      <button type="submit" class="btn btn--primary">حفظ</button>
+      <button type="button" class="btn btn--ghost" data-close>إلغاء</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Delete confirmation dialog -->
+<dialog id="confirmDialog" class="dialog dialog--sm">
+  <form method="dialog">
+    <p id="confirmMessage" class="dialog__message"></p>
+    <div class="actions">
+      <button value="ok" class="btn btn--danger-solid">حذف</button>
+      <button value="cancel" class="btn btn--ghost" autofocus>إلغاء</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block scripts %}
 <script>
-  function showModal(id) {
-    const modal = document.getElementById("updateModal");
-    const form = document.getElementById("updateForm");
-    form.action = `/update/${id}`;
+  const toMinutes = (hhmm) => {
+    const [h, m] = hhmm.split(":").map(Number);
+    return h * 60 + m;
+  };
+  const formatHM = (minutes) => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`;
 
-    const row = document.querySelector(`tr[data-id="${id}"]`);
-    if (!row) {
-      console.error(`Row with id ${id} not found`);
+  // Live "work hours" preview mirroring the server-side calculation.
+  function updatePreview(form) {
+    const { start_time: start, end_time: end, break_hours: brk } = form.elements;
+    const preview = form.querySelector("[data-preview]");
+    const submit = form.querySelector("[type=submit]");
+    if (!start.value || !end.value) {
+      preview.textContent = "";
+      preview.classList.remove("is-error");
+      submit.disabled = false;
       return;
     }
-    const cells = row.getElementsByTagName("td");
-
-    // Helper function to convert to 24-hour format
-    function convertTo24Hour(timeStr) {
-      const [time, period] = timeStr.split(" ");
-      let [hours, minutes] = time.split(":");
-      hours = parseInt(hours, 10);
-      if (period === "PM" && hours !== 12) {
-        hours += 12;
-      } else if (period === "AM" && hours === 12) {
-        hours = 0;
-      }
-      return `${hours.toString().padStart(2, "0")}:${minutes}`;
-    }
-
-    form.elements["date"].value = cells[1].innerText;
-    form.elements["start_time"].value = convertTo24Hour(cells[3].innerText);
-    form.elements["end_time"].value = convertTo24Hour(cells[4].innerText);
-    form.elements["break_hours"].value = cells[5].innerText;
-    form.elements["driver_name"].value = cells[7].innerText;
-    form.elements["notes"].value = cells[8].innerText;
-
-    modal.classList.add("show");
+    let span = toMinutes(end.value) - toMinutes(start.value);
+    if (span < 0) span += 24 * 60; // crosses midnight
+    const work = Math.round(span - (Number(brk.value) || 0) * 60);
+    const invalid = work < 0;
+    preview.textContent = invalid ? "ساعات العمل لا يمكن أن تكون سالبة" : `ساعات العمل: ${formatHM(work)} (${work} دقيقة)`;
+    preview.classList.toggle("is-error", invalid);
+    submit.disabled = invalid;
   }
-  const cells = row.getElementsByTagName("td");
 
-  // Populate form fields
-  form.elements["date"].value = cells[1].innerText;
-  form.elements["start_time"].value = cells[3].innerText
-    .split(" ")[0]
-    .padStart(5, "0");
-  form.elements["end_time"].value = cells[4].innerText
-    .split(" ")[0]
-    .padStart(5, "0");
-  form.elements["break_hours"].value = cells[5].innerText;
-  form.elements["driver_name"].value = cells[7].innerText;
-  form.elements["notes"].value = cells[8].innerText;
+  document.querySelectorAll("[data-workday-form]").forEach((form) => {
+    form.addEventListener("input", () => updatePreview(form));
+    updatePreview(form);
+  });
 
-  modal.classList.add("show");
+  // Edit dialog
+  const editDialog = document.getElementById("editDialog");
+  const editForm = editDialog.querySelector("form");
+  document.querySelectorAll("[data-edit]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const { action, ...values } = JSON.parse(button.dataset.edit);
+      editForm.action = action;
+      for (const [name, value] of Object.entries(values)) editForm.elements[name].value = value;
+      updatePreview(editForm);
+      editDialog.showModal();
+    });
+  });
+  editDialog.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => editDialog.close()));
+  editDialog.addEventListener("click", (e) => e.target === editDialog && editDialog.close()); // backdrop click
 
-  function hideModal() {
-    document.getElementById("updateModal").classList.remove("show");
-  }
+  // Delete confirmation
+  const confirmDialog = document.getElementById("confirmDialog");
+  document.querySelectorAll("form[data-confirm]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      if (form.dataset.confirmed) return;
+      event.preventDefault();
+      document.getElementById("confirmMessage").textContent = form.dataset.confirm;
+      confirmDialog.returnValue = "";
+      confirmDialog.showModal();
+      confirmDialog.addEventListener(
+        "close",
+        () => {
+          if (confirmDialog.returnValue !== "ok") return;
+          form.dataset.confirmed = "1";
+          form.requestSubmit();
+        },
+        { once: true },
+      );
+    });
+  });
 </script>
 {% endblock %}

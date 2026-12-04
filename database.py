@@ -1,46 +1,38 @@
-import os
+"""SQLite connection handling and schema."""
+
 import sqlite3
-from pathlib import Path
-from os.path import join
-import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 
-class Db:
+from settings import DB_PATH
 
-    DB_URL = join(Path(__file__).resolve().parent, "db.sqlite3")
-    # DB_URL = os.path.join(os.path.dirname(sys.executable), "db.sqlite3")
+# The table layout is intentionally unchanged so existing databases keep working.
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS workdays (
+    id TEXT PRIMARY KEY,
+    date TEXT,
+    start_time TEXT,
+    end_time TEXT,
+    break_hours REAL,
+    work_hours REAL,
+    driver_name TEXT,
+    notes TEXT
+)
+"""
 
-    @staticmethod
-    def init_db():
-        connection = sqlite3.connect(Db.DB_URL)
-        cursor = connection.cursor()
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS workdays (
-                id TEXT PRIMARY KEY,
-                date TEXT,
-                start_time TEXT,
-                end_time TEXT,
-                break_hours REAL,
-                work_hours REAL,
-                driver_name TEXT,
-                notes TEXT
-            )
-        ''')
-        connection.commit()
+
+@contextmanager
+def connect() -> Iterator[sqlite3.Connection]:
+    """Open a connection that commits on success, rolls back on error and always closes."""
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
+    try:
+        with connection:
+            yield connection
+    finally:
         connection.close()
 
-    @staticmethod
-    def execute_query(query: str, params: list):
-        connection = sqlite3.connect(Db.DB_URL)
-        cursor = connection.cursor()
-        cursor.execute(query, params)
-        rows = cursor.fetchall()
-        connection.close()
-        return rows
 
-    @staticmethod
-    def execute_command(query: str, params: list):
-        connection = sqlite3.connect(Db.DB_URL)
-        cursor = connection.cursor()
-        cursor.execute(query, params)
-        connection.commit()
-        connection.close()
+def init_db() -> None:
+    with connect() as connection:
+        connection.execute(SCHEMA)

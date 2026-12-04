@@ -1,63 +1,52 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
   <head>
-    <meta charset="UTF-8" />
-    <title>{% block title %}تطبيق أيام العمل{% endblock %}</title>
-    <link
-      href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css"
-      rel="stylesheet"
-    />
-    <link
-      rel="stylesheet"
-      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css"
-    />
-    <link rel="stylesheet" href="/static/styles.css" />
-    <link rel="icon" type="image/x-icon" href="/static/favicon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{% block title %}متتبع أيام العمل{% endblock %}</title>
+    <link rel="icon" type="image/png" href="{{ url_for('static', path='favicon.png') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}" />
+    <script>
+      // Apply the saved/system theme before first paint to avoid a flash.
+      (() => {
+        let theme;
+        try { theme = localStorage.getItem("theme"); } catch {}
+        theme ??= matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
   </head>
-  <body class="font-sans">
-    <header class="p-4 text-right">
-      <div class="flex justify-between items-center">
-        <div class="flex gap-3">
-            <img src="/static/favicon.png" alt="logo" class="h-10" />
-            <h1 class="text-2xl">متتبع أيام العمل</h1>
-        </div>
-        <button
-          id="themeToggle"
-          class="bg-gray-200 dark:bg-gray-600 text-gray-800 dark:text-gray-200 px-3 py-1 rounded-md hover:bg-gray-300 dark:hover:bg-gray-500"
-        >
-          <i class="fas fa-moon"></i>
-          <!-- Moon icon for light mode; switches to sun in dark -->
+  <body>
+    {% include "icons.html" %}
+
+    <header class="app-header">
+      <div class="container app-header__inner">
+        <a href="{{ url_for('home') }}" class="brand">
+          <img src="{{ url_for('static', path='favicon.png') }}" alt="" class="brand__logo" />
+          <span>
+            <span class="brand__name">متتبع أيام العمل</span>
+            <span class="brand__sub">شركة مواد لتدوير المخلفات</span>
+          </span>
+        </a>
+        <button id="themeToggle" type="button" class="btn btn--icon btn--ghost" aria-label="تبديل المظهر" title="تبديل المظهر">
+          <svg class="icon icon--sun"><use href="#i-sun" /></svg>
+          <svg class="icon icon--moon"><use href="#i-moon" /></svg>
         </button>
       </div>
     </header>
-    <main class="container mx-auto p-6">
-      {% block content %} {% endblock %}
-    </main>
-    <footer class="text-center p-4">
-      <p>© 2025 تطبيق أيام العمل</p>
-    </footer>
+
+    <main class="container stack">{% block content %}{% endblock %}</main>
+
+    <footer class="app-footer container">© {{ now().year }} تطبيق أيام العمل</footer>
 
     <script>
-      const themeToggle = document.getElementById("themeToggle");
-      const body = document.body;
-
-      // Check for saved theme preference
-      if (localStorage.getItem("theme") === "dark") {
-        body.classList.add("dark");
-        themeToggle.innerHTML = '<i class="fas fa-sun"></i>';
-      }
-
-      themeToggle.addEventListener("click", () => {
-        body.classList.toggle("dark");
-        if (body.classList.contains("dark")) {
-          themeToggle.innerHTML = '<i class="fas fa-sun"></i>'; // Sun icon for dark mode
-          localStorage.setItem("theme", "dark");
-        } else {
-          themeToggle.innerHTML = '<i class="fas fa-moon"></i>'; // Moon icon for light mode
-          localStorage.setItem("theme", "light");
-        }
+      document.getElementById("themeToggle").addEventListener("click", () => {
+        const root = document.documentElement;
+        root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+        try { localStorage.setItem("theme", root.dataset.theme); } catch {}
       });
     </script>
+    {% block scripts %}{% endblock %}
   </body>
 </html>
