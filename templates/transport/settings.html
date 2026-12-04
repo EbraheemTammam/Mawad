@@ -1,0 +1,303 @@
+{% extends "base.html" %}
+{% from "transport/_macros.html" import plate_chip %}
+{% block title %}الإعدادات — {{ app_name }}{% endblock %}
+
+{% macro add_button(dialog, action, values) %}
+<button type="button" class="btn btn--primary" data-edit-dialog="{{ dialog }}" data-edit='{{ dict(action=action, **values) | tojson }}'>
+  <svg class="icon"><use href="#i-plus" /></svg>إضافة
+</button>
+{% endmacro %}
+
+{% macro edit_button(dialog, values) %}
+<button type="button" class="btn btn--icon btn--ghost" title="تعديل" aria-label="تعديل" data-edit-dialog="{{ dialog }}" data-edit='{{ values | tojson }}'>
+  <svg class="icon"><use href="#i-pencil" /></svg>
+</button>
+{% endmacro %}
+
+{% macro status(active) %}<span class="badge {{ 'badge--ok' if active else 'badge--off' }}">{{ 'نشط' if active else 'موقوف' }}</span>{% endmacro %}
+
+{% macro dialog_shell(id, title) %}
+<dialog id="{{ id }}" class="dialog" aria-labelledby="{{ id }}Title">
+  <form method="post" class="form-grid">
+    <header class="dialog__header span-full">
+      <h2 id="{{ id }}Title" class="card__title">{{ title }}</h2>
+      <button type="button" class="btn btn--icon btn--ghost" data-close aria-label="إغلاق"><svg class="icon"><use href="#i-x" /></svg></button>
+    </header>
+    {{ caller() }}
+    <label class="check span-full"><input type="checkbox" name="active" value="true" data-checkbox /> نشط</label>
+    <p class="form-hint span-full">التغييرات تُسجَّل في سجل التعديلات ولا تغيّر الأسعار المسجلة على النقلات القديمة.</p>
+    <div class="actions span-full"><button type="submit" class="btn btn--primary">حفظ</button><button type="button" class="btn btn--ghost" data-close>إلغاء</button></div>
+  </form>
+</dialog>
+{% endmacro %}
+
+{% block content %}
+<h1 class="page-title"><svg class="icon"><use href="#i-settings" /></svg>إعدادات النقل</h1>
+
+<!-- Companies -->
+<section class="card card--flush" id="companies">
+  <header class="card__header card__header--table">
+    <h2 class="card__title"><svg class="icon"><use href="#i-building" /></svg>الشركات</h2>
+    {{ add_button("companyDialog", url_for("save_company") | string, {"name": "", "unit_price": "", "active": true,
+        "km_unit_base": 13, "km_unit_rate": 3.5, "km_truck_base": 12.35, "km_truck_rate": 2.95}) }}
+  </header>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>الاسم</th><th>سعر المتر الثابت</th><th>معادلة المسافة</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>
+        {% for c in companies %}
+        {% set use = company_usage.get(c.id, {}) %}
+        <tr>
+          <td><strong>{{ c.name }}</strong></td>
+          <td>{{ c.unit_price | num }}</td>
+          <td class="muted">الشركة {{ c.km_unit_base | num }} + (كم − 1) × {{ c.km_unit_rate | num }} · العربيات {{ c.km_truck_base | num }} + (كم − 1) × {{ c.km_truck_rate | num }}</td>
+          <td>{{ status(c.active) }}</td>
+          <td class="row-actions">
+            {{ edit_button("companyDialog", {"action": url_for("save_company", id=c.id) | string, "name": c.name, "unit_price": c.unit_price, "active": c.active,
+               "km_unit_base": c.km_unit_base, "km_unit_rate": c.km_unit_rate, "km_truck_base": c.km_truck_base, "km_truck_rate": c.km_truck_rate}) }}
+            <form method="post" action="{{ url_for('delete_company', id=c.id) }}"
+              data-confirm="حذف شركة «{{ c.name }}» وكل بياناتها نهائيًا ({{ use.periods or 0 }} فترة، {{ use.trips or 0 }} نقلة، وكل الحركات المالية)؟ العربيات والملاك والشركاء لن تُحذف.">
+              <button type="submit" class="btn btn--icon btn--ghost btn--danger" title="حذف" aria-label="حذف"><svg class="icon"><use href="#i-trash" /></svg></button>
+            </form>
+          </td>
+        </tr>
+        {% else %}<tr><td colspan="5" class="empty">أضف الشركة التي تعمل معها.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Truck owners -->
+<section class="card card--flush" id="owners">
+  <header class="card__header card__header--table">
+    <h2 class="card__title"><svg class="icon"><use href="#i-users" /></svg>أصحاب العربيات</h2>
+    {{ add_button("ownerDialog", url_for("save_owner") | string, {"name": "", "phone": "", "notes": "", "active": true}) }}
+  </header>
+  <div class="table-wrap table-wrap--tall">
+    <table class="table">
+      <thead><tr><th>الاسم</th><th>العربيات</th><th>الهاتف</th><th>ملاحظات</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>
+        {% for o in owners %}
+        {% set use = owner_usage.get(o.id, {}) %}
+        <tr class="{{ 'is-muted' if not o.active }}">
+          <td><strong>{{ o.name }}</strong></td>
+          <td>{% set owned = trucks | selectattr("owner_id", "equalto", o.id) | list %}{% if owned %}<div class="plate-list">{% for t in owned %}{{ plate_chip(t) }}{% endfor %}</div>{% else %}—{% endif %}</td>
+          <td class="nowrap" dir="ltr">{{ o.phone }}</td>
+          <td class="notes">{{ o.notes }}</td>
+          <td>{{ status(o.active) }}</td>
+          <td class="row-actions">
+            {{ edit_button("ownerDialog", {"action": url_for("save_owner", id=o.id) | string, "name": o.name, "phone": o.phone, "notes": o.notes, "active": o.active}) }}
+            <button type="button" class="btn btn--icon btn--ghost" title="دمج في مالك آخر" aria-label="دمج"
+              data-edit-dialog="mergeDialog" data-edit='{{ {"action": url_for("merge_owner", id=o.id) | string, "source": o.name, "target_id": ""} | tojson }}'>
+              <svg class="icon"><use href="#i-merge" /></svg>
+            </button>
+            {% if not (use.trucks or use.trips or use.transactions) %}
+            <form method="post" action="{{ url_for('delete_owner', id=o.id) }}" data-confirm="حذف المالك «{{ o.name }}»؟">
+              <button type="submit" class="btn btn--icon btn--ghost btn--danger" title="حذف" aria-label="حذف"><svg class="icon"><use href="#i-trash" /></svg></button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}<tr><td colspan="6" class="empty">أضف أصحاب العربيات أولًا ثم العربيات.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="form-hint card__foot">العهد والواصل تُسجَّل باسم المالك. «دمج» ينقل عربيات المالك ونقلاته وحركاته لمالك آخر — مفيد لو نفس الشخص مسجّل باسمين.</p>
+</section>
+
+<!-- Trucks -->
+<section class="card card--flush" id="trucks">
+  <header class="card__header card__header--table">
+    <h2 class="card__title"><svg class="icon"><use href="#i-truck" /></svg>العربيات</h2>
+    {% if owners %}{{ add_button("truckDialog", url_for("save_truck") | string, {"plate": "", "plate_letters": "", "owner_id": "", "capacity_m3": "", "truck_price": "", "distance_priced": "false", "notes": "", "active": true}) }}{% endif %}
+  </header>
+  <div class="table-wrap table-wrap--tall">
+    <table class="table">
+      <thead><tr><th>رقم العربية</th><th>الحروف</th><th>المالك</th><th>التكعيب الافتراضي (م³)</th><th>التسعير</th><th>ملاحظات</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>
+        {% for t in trucks %}
+        <tr class="{{ 'is-muted' if not t.active }}">
+          <td class="nowrap"><strong>{{ t.plate }}</strong></td><td class="nowrap">{{ t.plate_letters or '—' }}</td><td>{{ t.owner_name or '—' }}</td><td>{{ t.capacity_m3 | num }}</td>
+          <td class="nowrap">{% if t.distance_priced %}<span class="badge badge--distance">بالمسافة</span>{% else %}ثابت · {{ t.truck_price | num }}{% endif %}</td>
+          <td class="notes">{{ t.notes }}</td><td>{{ status(t.active) }}</td>
+          <td class="row-actions">{{ edit_button("truckDialog", {"action": url_for("save_truck", id=t.id) | string, "plate": t.plate, "plate_letters": t.plate_letters, "owner_id": t.owner_id or "", "capacity_m3": t.capacity_m3, "truck_price": t.truck_price, "distance_priced": "true" if t.distance_priced else "false", "notes": t.notes, "active": t.active}) }}</td>
+        </tr>
+        {% else %}<tr><td colspan="8" class="empty">لا توجد عربيات.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="grid-2">
+  <!-- Partners -->
+  <section class="card card--flush" id="partners">
+    <header class="card__header card__header--table">
+      <h2 class="card__title"><svg class="icon"><use href="#i-users" /></svg>الشركاء</h2>
+      {{ add_button("partnerDialog", url_for("save_partner") | string, {"name": "", "share_percent": "", "active": true}) }}
+    </header>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>الاسم</th><th>النسبة من سعرنا</th><th>الحالة</th><th></th></tr></thead>
+        <tbody>
+          {% for x in partners %}
+          <tr>
+            <td><strong>{{ x.name }}</strong></td><td>{{ x.share_percent | num }}%</td><td>{{ status(x.active) }}</td>
+            <td class="row-actions">{{ edit_button("partnerDialog", {"action": url_for("save_partner", id=x.id) | string, "name": x.name, "share_percent": x.share_percent, "active": x.active}) }}</td>
+          </tr>
+          {% else %}<tr><td colspan="4" class="empty">لا يوجد شركاء.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="form-hint card__foot">النسبة تُثبَّت في كل فترة عند إنشائها؛ تغييرها هنا يسري على الفترات الجديدة فقط، ويمكن تعديلها لفترة معينة من صفحة الفترة.</p>
+  </section>
+
+  <!-- Period settings -->
+  <section class="card" id="periods">
+    <header class="card__header"><h2 class="card__title"><svg class="icon"><use href="#i-calendar" /></svg>تقسيم الفترات</h2></header>
+    <form method="post" action="{{ url_for('save_period_settings') }}" class="form-grid">
+      <div class="field">
+        <label for="ps-weekday">بداية الأسبوع</label>
+        <select id="ps-weekday" name="period_start_weekday">
+          {% for name in weekdays %}<option value="{{ loop.index0 }}" {{ 'selected' if loop.index0 | string == settings.period_start_weekday }}>{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="ps-length">مدة الفترة (أيام)</label>
+        <input id="ps-length" type="number" name="period_length_days" min="1" max="31" value="{{ settings.period_length_days }}" required />
+      </div>
+      <p class="form-hint span-full">عند تسجيل نقلة أو حركة بتاريخ خارج كل الفترات، تُنشأ فترة جديدة تبدأ من آخر «{{ weekdays[settings.period_start_weekday | int] }}». يمكن دائمًا تعديل حدود أي فترة يدويًا.</p>
+      <div class="span-full"><button type="submit" class="btn btn--primary">حفظ</button></div>
+    </form>
+  </section>
+</div>
+
+<!-- Change log -->
+<section class="card card--flush" id="log">
+  <header class="card__header card__header--table"><h2 class="card__title"><svg class="icon"><use href="#i-history" /></svg>سجل التعديلات</h2><span class="muted">آخر {{ log | length }} تعديل</span></header>
+  <div class="table-wrap table-wrap--tall">
+    <table class="table table--compact">
+      <thead><tr><th>الوقت</th><th>العنصر</th><th>الحقل</th><th>القيمة القديمة</th><th>القيمة الجديدة</th></tr></thead>
+      <tbody>
+        {% set field_names = {"name": "الاسم", "unit_price": "سعر الوحدة", "active": "الحالة", "plate": "رقم العربية", "plate_letters": "حروف اللوحة", "owner": "المالك", "capacity_m3": "التكعيب", "truck_price": "سعر العربية", "notes": "ملاحظات", "share_percent": "النسبة",
+          "phone": "الهاتف", "default_distance_km": "المسافة الافتراضية", "pricing": "طريقة التسعير", "distance_priced": "بالمسافة", "km_unit_base": "أساس سعر الشركة", "km_unit_rate": "سعر الكيلو للشركة", "km_truck_base": "أساس سعر العربيات", "km_truck_rate": "سعر الكيلو للعربيات"} %}
+        {% for e in log %}
+        <tr>
+          <td class="nowrap muted">{{ e.changed_at.replace('T', ' ') }}</td>
+          <td class="nowrap">{{ e.entity }}: <strong>{{ e.entity_label }}</strong></td>
+          <td>{{ field_names.get(e.field, e.field) }}</td>
+          <td class="muted">{{ e.old_value if e.old_value is not none else '—' }}</td>
+          <td>{{ e.new_value if e.new_value is not none else '—' }}</td>
+        </tr>
+        {% else %}<tr><td colspan="5" class="empty">لا توجد تعديلات بعد.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% call dialog_shell("companyDialog", "الشركة") %}
+<div class="field"><label for="c-name">الاسم</label><input id="c-name" name="name" required /></div>
+<div class="field"><label for="c-price">سعر المتر الثابت للشركة</label><input id="c-price" type="number" name="unit_price" min="0" step="0.01" required />
+  <span class="form-hint">يُستخدم مع العربيات ذات السعر الثابت.</span></div>
+<fieldset class="fieldset span-full">
+  <legend>معادلة المسافة (للعربيات المسعّرة بالمسافة): السعر = الأساس + (المسافة − 1) × سعر الكيلو</legend>
+  <div class="form-grid">
+    <div class="field"><label for="c-ub">أساس سعر الشركة</label><input id="c-ub" type="number" name="km_unit_base" step="0.0001" required /></div>
+    <div class="field"><label for="c-ur">سعر الكيلو للشركة</label><input id="c-ur" type="number" name="km_unit_rate" step="0.0001" required /></div>
+    <div class="field"><label for="c-tb">أساس سعر العربيات</label><input id="c-tb" type="number" name="km_truck_base" step="0.0001" required /></div>
+    <div class="field"><label for="c-tr">سعر الكيلو للعربيات</label><input id="c-tr" type="number" name="km_truck_rate" step="0.0001" required /></div>
+  </div>
+  <p class="form-hint">المعادلة الأصلية من الشيت: الشركة 13 + (كم − 1) × 3.5 · العربيات 12.35 + (كم − 1) × 2.95. مع العربيات المسعّرة بالمسافة تُدخل المسافة في كل نقلة ويُحسب السعر منها.</p>
+  <div class="field" data-recalc>
+    <label for="c-recalc">إعادة تسعير نقلات العربيات المسعّرة بالمسافة من تاريخ <span class="muted">(اختياري)</span></label>
+    <input id="c-recalc" type="date" name="recalc_from" />
+    <span class="form-hint">نقلات العربيات المسعّرة بالمسافة من هذا التاريخ تُعاد أسعارها بالمعادلة الجديدة. اتركه فارغًا لتطبيق المعادلة على النقلات الجديدة فقط.</span>
+  </div>
+</fieldset>
+{% endcall %}
+
+{% call dialog_shell("ownerDialog", "صاحب العربيات") %}
+<div class="field"><label for="o-name">الاسم</label><input id="o-name" name="name" required /></div>
+<div class="field"><label for="o-phone">الهاتف</label><input id="o-phone" name="phone" type="tel" dir="ltr" /></div>
+<div class="field span-full"><label for="o-notes">ملاحظات</label><input id="o-notes" name="notes" /></div>
+{% endcall %}
+
+{% call dialog_shell("truckDialog", "العربية") %}
+<div class="field"><label for="t-plate">رقم العربية (جرار/مقطورة)</label><input id="t-plate" name="plate" placeholder="6132/9251" required dir="ltr" /></div>
+<div class="field"><label for="t-letters">حروف اللوحة</label><input id="t-letters" name="plate_letters" placeholder="م أ ص" /></div>
+<div class="field">
+  <label for="t-owner">المالك</label>
+  <select id="t-owner" name="owner_id" required>
+    <option value="" disabled>اختر المالك</option>
+    {% for o in owners %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}
+  </select>
+</div>
+<div class="field"><label for="t-cap">التكعيب الافتراضي (م³)</label><input id="t-cap" type="number" name="capacity_m3" min="0" step="0.01" required /></div>
+<div class="field">
+  <label for="t-pricing">التسعير</label>
+  <select id="t-pricing" name="distance_priced" data-truck-pricing>
+    <option value="false">سعر ثابت</option>
+    <option value="true">بالمسافة (معادلة الشركة)</option>
+  </select>
+</div>
+<div class="field" data-truck-price><label for="t-price">سعر العربية (لكل م³)</label><input id="t-price" type="number" name="truck_price" min="0" step="0.01" required /></div>
+<p class="form-hint span-full" data-distance-hint hidden>تُطلب المسافة عند تسجيل كل نقلة لهذه العربية، ويُحسب سعر الشركة والعربية من معادلة الشركة.</p>
+<div class="field"><label for="t-notes">ملاحظات</label><input id="t-notes" name="notes" /></div>
+{% endcall %}
+
+<dialog id="mergeDialog" class="dialog dialog--sm" aria-labelledby="mergeDialogTitle">
+  <form method="post" class="form-grid form-grid--single">
+    <header class="dialog__header">
+      <h2 id="mergeDialogTitle" class="card__title"><svg class="icon"><use href="#i-merge" /></svg>دمج مالك</h2>
+      <button type="button" class="btn btn--icon btn--ghost" data-close aria-label="إغلاق"><svg class="icon"><use href="#i-x" /></svg></button>
+    </header>
+    <div class="field"><label for="m-source">المالك</label><input id="m-source" name="source" readonly /></div>
+    <div class="field">
+      <label for="m-target">دمجه في</label>
+      <select id="m-target" name="target_id" required>
+        <option value="" disabled>اختر المالك</option>
+        {% for o in owners %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <p class="form-hint">تنتقل كل العربيات والنقلات والعهد والواصل للمالك المختار ثم يُحذف هذا المالك.</p>
+    <div class="actions"><button type="submit" class="btn btn--primary">دمج</button><button type="button" class="btn btn--ghost" data-close>إلغاء</button></div>
+  </form>
+</dialog>
+{% include "partials/confirm_dialog.html" %}
+
+{% call dialog_shell("partnerDialog", "الشريك") %}
+<div class="field"><label for="p-name">الاسم</label><input id="p-name" name="name" required /></div>
+<div class="field"><label for="p-share">النسبة من سعرنا (%)</label><input id="p-share" type="number" name="share_percent" min="0" max="100" step="0.01" required /></div>
+{% endcall %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='app.js') }}"></script>
+<script>
+  // Checkboxes can't take .value from the edit JSON; map it to .checked.
+  document.querySelectorAll("[data-edit]").forEach((button) =>
+    button.addEventListener("click", () => {
+      const box = document.getElementById(button.dataset.editDialog).querySelector("[data-checkbox]");
+      if (!box) return;
+      box.checked = JSON.parse(button.dataset.edit).active;
+      box.value = "true";
+    }),
+  );
+  // Company dialog: re-pricing recorded trips only makes sense for an existing company.
+  const companyForm = document.querySelector("#companyDialog form");
+  companyForm.addEventListener("form:filled", () => {
+    companyForm.querySelector("[data-recalc]").hidden = !/\/companies\/\d+$/.test(companyForm.action);
+    companyForm.elements.recalc_from.value = "";
+  });
+  // Truck dialog: a distance-priced truck has no fixed truck price.
+  const truckPricing = document.querySelector("[data-truck-pricing]");
+  const syncTruckPricing = () => {
+    const byDistance = truckPricing.value === "true";
+    const price = truckPricing.form.querySelector("[data-truck-price]");
+    price.hidden = byDistance;
+    price.querySelector("input").required = !byDistance;
+    truckPricing.form.querySelector("[data-distance-hint]").hidden = !byDistance;
+  };
+  truckPricing.addEventListener("change", syncTruckPricing);
+  truckPricing.form.addEventListener("form:filled", syncTruckPricing);
+</script>
+{% endblock %}

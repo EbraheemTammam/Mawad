@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "transport/_macros.html" import trip_fields, company_switcher %}
+{% block title %}النقل — {{ app_name }}{% endblock %}
+{% block content %}
+<section class="card empty-state">
+  {{ company_switcher(companies, company.id, "/transport") }}
+  <svg class="icon empty-state__icon"><use href="#i-truck" /></svg>
+  <h1>{{ company.name }}: لا توجد فترات بعد</h1>
+  {% if trucks %}
+  <p class="muted">سجّل أول نقلة وستُنشأ الفترة تلقائيًا حسب إعدادات تقسيم الفترات.</p>
+  {% else %}
+  <p class="muted">ابدأ بإضافة العربيات (والشركاء إن وجدوا) من الإعدادات.</p>
+  <a class="btn btn--primary" href="{{ url_for('transport_settings') }}#trucks">الإعدادات</a>
+  {% endif %}
+</section>
+{% if trucks %}
+<section class="card">
+  <header class="card__header"><h2 class="card__title"><svg class="icon"><use href="#i-plus" /></svg>تسجيل نقلة</h2></header>
+  <form method="post" action="{{ url_for('create_trip', company_id=company.id) }}" class="form-grid form-grid--3" data-trip-form>
+    {{ trip_fields("trip", trucks, company) }}
+    <div class="span-full"><button type="submit" class="btn btn--primary btn--block">إضافة النقلة</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='app.js') }}"></script><script src="{{ url_for('static', path='transport.js') }}"></script>{% endblock %}

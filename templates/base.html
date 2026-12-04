@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <title>{% block title %}متتبع أيام العمل{% endblock %}</title>
+    <title>{% block title %}{{ app_name }}{% endblock %}</title>
     <link rel="icon" type="image/png" href="{{ url_for('static', path='favicon.png') }}" />
     <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}" />
     <script>
@@ -22,13 +22,32 @@
 
     <header class="app-header">
       <div class="container app-header__inner">
-        <a href="{{ url_for('home') }}" class="brand">
+        <a href="/" class="brand">
           <img src="{{ url_for('static', path='favicon.png') }}" alt="" class="brand__logo" />
           <span>
-            <span class="brand__name">متتبع أيام العمل</span>
-            <span class="brand__sub">شركة مواد لتدوير المخلفات</span>
+            <span class="brand__name">{{ app_name }}</span>
+            <span class="brand__sub">النقل وإيجار المعدات</span>
           </span>
         </a>
+        {% set path = request.url.path %}
+        <nav class="nav" aria-label="الأقسام">
+          {% for href, icon, label in [
+            ("/transport", "i-truck", "النقل"),
+            ("/transport/periods", "i-calendar", "الفترات"),
+            ("/transport/dashboard", "i-chart", "التحليل"),
+            ("/loader", "i-clock", "اللودر"),
+            ("/transport/settings", "i-settings", "الإعدادات"),
+          ] %}
+          {% set active = path == href or (href == "/transport" and path.startswith("/transport/periods/")) %}
+          <a href="{{ href }}" class="nav__link{{ ' is-active' if active }}"{{ ' aria-current="page"' | safe if active }}>
+            <svg class="icon"><use href="#{{ icon }}" /></svg><span>{{ label }}</span>
+          </a>
+          {% endfor %}
+        </nav>
+        <button type="button" class="btn btn--icon btn--ghost update-btn" data-update-open aria-label="التحديثات" title="التحديثات">
+          <svg class="icon"><use href="#i-download" /></svg>
+          <span class="update-btn__dot" data-update-dot hidden></span>
+        </button>
         <button id="themeToggle" type="button" class="btn btn--icon btn--ghost" aria-label="تبديل المظهر" title="تبديل المظهر">
           <svg class="icon icon--sun"><use href="#i-sun" /></svg>
           <svg class="icon icon--moon"><use href="#i-moon" /></svg>
@@ -38,7 +57,47 @@
 
     <main class="container stack">{% block content %}{% endblock %}</main>
 
-    <footer class="app-footer container">© {{ now().year }} تطبيق أيام العمل</footer>
+    <footer class="app-footer container">© {{ now().year }} {{ app_name }} · v{{ app_version }}</footer>
+
+    {% set upd = update_settings() %}
+    <dialog id="updateDialog" class="dialog" aria-labelledby="updateDialogTitle">
+      <div class="form-grid form-grid--single">
+        <header class="dialog__header">
+          <h2 id="updateDialogTitle" class="card__title"><svg class="icon"><use href="#i-download" /></svg>التحديثات</h2>
+          <button type="button" class="btn btn--icon btn--ghost" data-close aria-label="إغلاق"><svg class="icon"><use href="#i-x" /></svg></button>
+        </header>
+        <p class="muted">
+          الإصدار الحالي <strong dir="ltr">v{{ app_version }}</strong> ·
+          {% if upd.mode == "git" %}نسخة من المستودع (git){% elif upd.mode == "release" %}ملف تشغيل{% else %}التحديث التلقائي غير متاح لهذه النسخة{% endif %}
+        </p>
+        <div class="update-status" data-update-status aria-live="polite"></div>
+        <form method="post" action="/system/update" data-update-apply hidden>
+          <button class="btn btn--primary btn--block"><svg class="icon"><use href="#i-download" /></svg>تحديث الآن وإعادة التشغيل</button>
+        </form>
+        <button type="button" class="btn btn--ghost btn--block" data-update-check {{ 'disabled' if not upd.mode }}>
+          <svg class="icon"><use href="#i-reset" /></svg>التحقق من وجود تحديث
+        </button>
+        <details class="update-source">
+          <summary>مصدر التحديثات</summary>
+          <form method="post" action="/system/update/settings" class="form-grid">
+            <div class="field{{ ' span-full' if upd.mode != 'git' }}">
+              <label for="upd-repo">المستودع</label>
+              <input id="upd-repo" name="update_repo" value="{{ upd.repo }}" dir="ltr" required placeholder="owner/name" />
+            </div>
+            {% if upd.mode == "git" %}
+            <div class="field">
+              <label for="upd-branch">الفرع</label>
+              <input id="upd-branch" name="update_branch" value="{{ upd.branch }}" dir="ltr" required />
+            </div>
+            {% else %}<input type="hidden" name="update_branch" value="{{ upd.branch }}" />{% endif %}
+            <p class="form-hint span-full">
+              {% if upd.mode == "release" %}يُنزَّل ملف التشغيل من آخر إصدار (Release) منشور على GitHub.{% else %}يُسحب آخر كود من الفرع المحدد ثم يُعاد تشغيل البرنامج.{% endif %}
+            </p>
+            <div class="span-full"><button class="btn btn--ghost">حفظ المصدر</button></div>
+          </form>
+        </details>
+      </div>
+    </dialog>
 
     <script>
       document.getElementById("themeToggle").addEventListener("click", () => {
@@ -47,6 +106,7 @@
         try { localStorage.setItem("theme", root.dataset.theme); } catch {}
       });
     </script>
+    <script src="{{ url_for('static', path='update.js') }}"></script>
     {% block scripts %}{% endblock %}
   </body>
 </html>

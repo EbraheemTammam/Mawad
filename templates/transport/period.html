@@ -1,0 +1,387 @@
+{% extends "base.html" %}
+{% from "transport/_macros.html" import trip_fields, txn_fields, money_row, company_switcher, plate_chip %}
+{% set p = report.period %}
+{% set t = report.totals %}
+{% set opening_label = "حساب قديم (بداية جديدة)" if report.period.fresh_start else "حساب سابق" %}
+
+{% block title %}{{ p.name }} — {{ company.name }}{% endblock %}
+
+{% block content %}
+<!-- Period header -->
+<section class="period-head card">
+  <div class="period-head__title">
+    {{ company_switcher(companies, company.id, "/transport") }}
+    <h1>{{ company.name }} — {{ p.name }}</h1>
+    <p class="muted">{{ p.start_date.strftime('%d/%m/%Y') }} ← {{ p.end_date.strftime('%d/%m/%Y') }}{% if p.notes %} · {{ p.notes }}{% endif %}</p>
+  </div>
+  <div class="period-head__nav">
+    <a class="btn btn--ghost btn--icon" {% if prev %}href="{{ url_for('period_page', id=prev.id) }}" title="{{ prev.name }}"{% else %}aria-disabled="true"{% endif %} aria-label="الفترة السابقة">
+      <svg class="icon"><use href="#i-chevron-right" /></svg>
+    </a>
+    <select aria-label="اختيار الفترة" onchange="location.href=this.value">
+      {% for x in periods | reverse %}
+      <option value="{{ url_for('period_page', id=x.id) }}" {{ 'selected' if x.id == p.id }}>{{ x.name }} ({{ x.start_date.strftime('%d/%m') }})</option>
+      {% endfor %}
+    </select>
+    <a class="btn btn--ghost btn--icon" {% if next %}href="{{ url_for('period_page', id=next.id) }}" title="{{ next.name }}"{% else %}aria-disabled="true"{% endif %} aria-label="الفترة التالية">
+      <svg class="icon"><use href="#i-chevron-left" /></svg>
+    </a>
+    <button type="button" class="btn btn--ghost" data-open="periodDialog"><svg class="icon"><use href="#i-pencil" /></svg>تعديل</button>
+    <a class="btn btn--excel" href="{{ url_for('export_period', id=p.id) }}"><svg class="icon"><use href="#i-sheet" /></svg>Excel</a>
+  </div>
+</section>
+
+<!-- Summary -->
+<section class="stats" aria-label="ملخص الفترة">
+  <article class="stat">
+    <span class="stat__icon stat__icon--blue"><svg class="icon"><use href="#i-truck" /></svg></span>
+    <div><p class="stat__label">النقلات / الكمية</p><p class="stat__value">{{ t.trips }} <small>/ {{ t.quantity | num }} م³</small></p></div>
+  </article>
+  <article class="stat">
+    <span class="stat__icon stat__icon--green"><svg class="icon"><use href="#i-building" /></svg></span>
+    <div><p class="stat__label">باقي على الشركة</p><p class="stat__value">{{ report.company.closing | num }}</p></div>
+  </article>
+  <article class="stat">
+    <span class="stat__icon stat__icon--amber"><svg class="icon"><use href="#i-truck" /></svg></span>
+    <div><p class="stat__label">باقي للعربيات</p><p class="stat__value">{{ report.trucks.closing | num }}</p></div>
+  </article>
+  <article class="stat">
+    <span class="stat__icon stat__icon--violet"><svg class="icon"><use href="#i-wallet" /></svg></span>
+    <div><p class="stat__label">صافي نصيبي (الفترة)</p><p class="stat__value">{{ t.my_share | num }}</p></div>
+  </article>
+</section>
+
+<!-- Entry forms -->
+<div class="grid-2">
+  <section class="card">
+    <header class="card__header"><h2 class="card__title"><svg class="icon"><use href="#i-plus" /></svg>تسجيل نقلة</h2></header>
+    {% if trucks %}
+    <form method="post" action="{{ url_for('create_trip', company_id=company.id) }}" class="form-grid form-grid--3" data-trip-form>
+      {{ trip_fields("trip", trucks, company) }}
+      <div class="span-full"><button type="submit" class="btn btn--primary btn--block"><svg class="icon"><use href="#i-plus" /></svg>إضافة النقلة</button></div>
+    </form>
+    <p class="form-hint">تُضاف النقلة تلقائيًا للفترة التي يقع فيها التاريخ (أو تُنشأ فترة جديدة حسب الإعدادات).</p>
+    {% else %}
+    <p class="empty-hint">لا توجد عربيات بعد. <a href="{{ url_for('transport_settings') }}#trucks">أضف عربية من الإعدادات</a>.</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <header class="card__header"><h2 class="card__title"><svg class="icon"><use href="#i-wallet" /></svg>حركة مالية</h2></header>
+    <form method="post" action="{{ url_for('create_transaction', company_id=company.id) }}" class="form-grid" data-txn-form>
+      {{ txn_fields("txn", kinds, trucks, partners, owners) }}
+      <div class="span-full"><button type="submit" class="btn btn--primary btn--block"><svg class="icon"><use href="#i-plus" /></svg>إضافة الحركة</button></div>
+    </form>
+  </section>
+</div>
+
+<!-- Section 1: daily trips -->
+<section class="card card--flush" id="trips">
+  <header class="card__header card__header--table">
+    <h2 class="card__title">اليوميات</h2>
+    <span class="muted">{{ trips | length }} سجل</span>
+  </header>
+  <div class="table-wrap">
+    <table class="table table--compact">
+      <thead>
+        <tr>
+          <th>التاريخ</th><th>رقم العربية</th><th>التكعيب</th><th>عدد النقل</th><th>خصم</th><th>إجمالي الكمية</th>
+          <th>سعر الوحدة</th><th>إجمالي السعر</th><th>سعرنا</th><th>إجمالي سعرنا</th><th>سعر العربيات</th><th>إجمالي العربيات</th>
+          <th>ملاحظات</th><th><span class="sr-only">إجراءات</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for day, weekday, rows in trips_by_day %}
+        {% for x in rows %}
+        <tr class="{{ 'day-start' if loop.first }}">
+          {% if loop.first %}
+          <td rowspan="{{ rows | length }}" class="day-cell"><strong>{{ weekday }}</strong><br /><span class="muted">{{ day.strftime('%d/%m') }}</span></td>
+          {% endif %}
+          <td class="nowrap" title="{{ owner_map[x.owner_id].name if x.owner_id in owner_map }}">{{ truck_map[x.truck_id].full_plate }}{% if x.distance_km %}<br /><span class="muted">{{ x.distance_km | num }} كم</span>{% endif %}</td>
+          <td>{{ x.capacity_m3 | num }}</td>
+          <td>{{ x.trips }}</td>
+          <td class="{{ 'is-warning' if x.deduction_m3 }}">{{ x.deduction_m3 | num if x.deduction_m3 else '' }}</td>
+          <td>{{ x.quantity | num }}</td>
+          <td>{{ x.unit_price | num }}</td>
+          <td>{{ x.company_amount | num }}</td>
+          <td class="{{ 'is-negative' if x.margin_price < 0 }}">{{ x.margin_price | num }}</td>
+          <td>{{ x.margin_amount | num }}</td>
+          <td>{{ x.truck_price | num }}</td>
+          <td>{{ x.truck_amount | num }}</td>
+          <td class="notes">{{ x.notes }}</td>
+          <td class="row-actions">
+            <button type="button" class="btn btn--icon btn--ghost" title="تعديل" aria-label="تعديل"
+              data-edit-dialog="tripDialog"
+              data-edit='{{ {"action": url_for("update_trip", company_id=company.id, id=x.id) | string, "date": x.date.isoformat(), "truck_id": x.truck_id, "trips": x.trips, "capacity_m3": x.capacity_m3, "deduction_m3": x.deduction_m3, "distance_km": x.distance_km or "", "unit_price": x.unit_price, "truck_price": x.truck_price, "notes": x.notes, "period_id": x.period_id} | tojson }}'>
+              <svg class="icon"><use href="#i-pencil" /></svg>
+            </button>
+            <form method="post" action="{{ url_for('delete_trip', period_id=p.id, id=x.id) }}" data-confirm="حذف نقلة {{ truck_map[x.truck_id].plate }} يوم {{ x.date.strftime('%d/%m') }}؟">
+              <button type="submit" class="btn btn--icon btn--ghost btn--danger" title="حذف" aria-label="حذف"><svg class="icon"><use href="#i-trash" /></svg></button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+        {% else %}
+        <tr><td colspan="14" class="empty">لا توجد نقلات في هذه الفترة.</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if trips %}
+      <tfoot>
+        <tr>
+          <td colspan="3">الإجمالي</td><td>{{ t.trips }}</td><td></td><td>{{ t.quantity | num }}</td>
+          <td></td><td>{{ t.company_amount | num }}</td><td></td><td>{{ t.margin | num }}</td><td></td><td>{{ t.truck_amount | num }}</td><td colspan="2"></td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</section>
+
+<!-- Section 2: truck owners -->
+<section class="card card--flush" id="trucks">
+  <header class="card__header card__header--table"><h2 class="card__title">حساب أصحاب العربيات</h2></header>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>المالك</th><th>العربيات</th><th>عدد النقل</th><th>إجمالي الكمية</th><th>{{ opening_label }}</th><th>حساب الفترة</th><th>العهدة</th><th>واصل</th><th>الباقي</th></tr>
+      </thead>
+      <tbody>
+        {% for line in report.owner_lines %}
+        <tr class="{{ 'is-muted' if not line.owner }}">
+          <td><strong>{{ line.owner.name if line.owner else 'غير موزع' }}</strong></td>
+          <td><div class="plate-list">{% for x in line.trucks %}{{ plate_chip(x.truck, x.trips, "عدد النقلات لهذه العربية في الفترة") }}{% endfor %}</div></td>
+          <td>{{ line.trips or '' }}</td>
+          <td>{{ line.quantity | num if line.quantity else '' }}</td>
+          <td class="{{ 'is-negative' if line.opening < -0.005 }}">{{ line.opening | num if line.opening else '' }}</td>
+          <td>{{ line.amount | num if line.amount else '' }}</td>
+          <td>{{ line.advances | num if line.advances else '' }}</td>
+          <td>{{ line.payments | num if line.payments else '' }}</td>
+          <td class="{{ 'is-negative' if line.closing < -0.005 }}"><strong>{{ line.closing | num }}</strong></td>
+        </tr>
+        {% else %}
+        <tr><td colspan="9" class="empty">لا توجد بيانات.</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if report.owner_lines %}
+      {% set lines = report.owner_lines %}
+      <tfoot>
+        <tr>
+          <td colspan="2">الإجمالي</td><td>{{ t.trips }}</td><td>{{ t.quantity | num }}</td>
+          <td>{{ lines | sum(attribute='opening') | num }}</td><td>{{ t.truck_amount | num }}</td>
+          <td>{{ lines | sum(attribute='advances') | num }}</td><td>{{ lines | sum(attribute='payments') | num }}</td>
+          <td>{{ report.trucks.closing | num }}</td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+  {% if report.owner_lines | selectattr("owner", "none") | list %}
+  <p class="form-hint card__foot">«غير موزع»: أرصدة أو دفعات للعربيات غير مسجلة باسم مالك (مثل الأرصدة الافتتاحية).</p>
+  {% endif %}
+</section>
+
+<!-- Section 2b: per truck -->
+<section class="card card--flush" id="truck-lines">
+  <header class="card__header card__header--table">
+    <h2 class="card__title"><svg class="icon"><use href="#i-truck" /></svg>حساب كل عربية</h2>
+    <span class="muted">الشغل في هذه الفترة · العهد والواصل في جدول أصحاب العربيات</span>
+  </header>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>العربية</th><th>المالك</th><th>التسعير</th><th>عدد النقل</th><th>الكمية (م³)</th><th>حساب الشركة</th><th>حساب العربية</th><th>سعرنا</th></tr>
+      </thead>
+      <tbody>
+        {% for x in report.truck_lines %}
+        <tr>
+          <td>{{ plate_chip(x.truck) }}</td>
+          <td>{{ x.owner.name if x.owner and x.owner.name != x.truck.plate else '—' }}</td>
+          <td class="nowrap">{% if x.truck.distance_priced %}<span class="badge badge--distance">بالمسافة</span>{% if x.avg_distance %} <span class="muted">{{ x.avg_distance | num(1) }} كم</span>{% endif %}{% else %}<span class="muted">ثابت</span>{% endif %}</td>
+          <td>{{ x.trips }}</td>
+          <td>{{ x.quantity | num }}</td>
+          <td>{{ x.company_amount | num }}</td>
+          <td><strong>{{ x.amount | num }}</strong></td>
+          <td class="{{ 'is-negative' if x.margin < -0.005 }}">{{ x.margin | num }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="empty">لا توجد نقلات في هذه الفترة.</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if report.truck_lines %}
+      <tfoot>
+        <tr>
+          <td colspan="3">الإجمالي ({{ report.truck_lines | length }} عربية)</td><td>{{ t.trips }}</td><td>{{ t.quantity | num }}</td>
+          <td>{{ t.company_amount | num }}</td><td>{{ t.truck_amount | num }}</td><td>{{ t.margin | num }}</td>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</section>
+
+<!-- Section 3: accounts -->
+<section class="accounts" id="accounts" aria-label="الحسابات">
+  <article class="card ledger">
+    <h2 class="card__title"><svg class="icon"><use href="#i-building" /></svg>حساب الشركة</h2>
+    <dl>
+      {{ money_row(opening_label, report.company.opening) }}
+      {{ money_row("حساب الفترة", t.company_amount, sign="+") }}
+      {{ money_row("عهدة الشركة", -t.company_advances) }}
+      {% if t.company_deductions %}{{ money_row("خصومات الشركة", -t.company_deductions) }}{% endif %}
+      {{ money_row("واصل من الشركة", -t.company_payments) }}
+      {{ money_row("باقي على الشركة", report.company.closing, "ledger__row--total") }}
+    </dl>
+  </article>
+  <article class="card ledger">
+    <h2 class="card__title"><svg class="icon"><use href="#i-truck" /></svg>حساب العربيات</h2>
+    <dl>
+      {{ money_row(opening_label, report.trucks.opening) }}
+      {{ money_row("حساب الفترة", t.truck_amount, sign="+") }}
+      {{ money_row("عهدة (من الشركة)", -t.company_advances_to_trucks) }}
+      {{ money_row("عهدة (مني)", -t.own_advances) }}
+      {{ money_row("واصل للعربيات", -t.truck_payments) }}
+      {{ money_row("باقي للعربيات", report.trucks.closing, "ledger__row--total") }}
+    </dl>
+  </article>
+  {% for line in report.partners %}
+  <article class="card ledger">
+    <h2 class="card__title"><svg class="icon"><use href="#i-users" /></svg>حساب {{ line.partner.name }} <span class="badge">{{ line.share_percent | num }}%</span></h2>
+    <dl>
+      {{ money_row(opening_label, line.balance.opening) }}
+      {{ money_row("نصيب الفترة", line.share, sign="+") }}
+      {% if line.adjustments %}{{ money_row("تسويات", line.adjustments) }}{% endif %}
+      {{ money_row("واصل", -line.payments) }}
+      {% if line.held_back > 0.005 %}
+      {{ money_row("الباقي", line.balance.closing, "ledger__row--sub") }}
+      {{ money_row("حصته من باقي الشركة", -line.held_back) }}
+      {{ money_row("المستحق له الآن", line.due_now, "ledger__row--total") }}
+      {% else %}
+      {{ money_row("الباقي", line.balance.closing, "ledger__row--total") }}
+      {% endif %}
+    </dl>
+  </article>
+  {% endfor %}
+  <article class="card ledger">
+    <h2 class="card__title"><svg class="icon"><use href="#i-wallet" /></svg>نصيبي والنقدية</h2>
+    <dl>
+      {{ money_row("إجمالي سعرنا", t.margin) }}
+      {% if t.company_deductions %}{{ money_row("خصومات الشركة", -t.company_deductions) }}{% endif %}
+      {{ money_row("أنصبة الشركاء", -(t.partner_shares.values() | sum)) }}
+      {{ money_row("صافي نصيبي", t.my_share, "ledger__row--total") }}
+      {{ money_row("وارد نقدي", t.cash_in) }}
+      {{ money_row("منصرف نقدي", -t.cash_out) }}
+      {{ money_row("صافي النقدية", t.cash_in - t.cash_out, "ledger__row--sub") }}
+      {{ money_row("إجمالي نصيبي حتى الآن", report.cumulative_my_share, "ledger__row--sub") }}
+      {% if report.my_held_back > 0.005 %}
+      {{ money_row("حصتي من باقي الشركة", -report.my_held_back) }}
+      {{ money_row("نصيبي المحصّل", report.my_due_now, "ledger__row--total") }}
+      {% endif %}
+    </dl>
+    {% if report.uncollected > 0.005 %}
+    <p class="form-hint">باقي على الشركة {{ report.uncollected | num }} لم يُحصّل بعد، فيُخصم من كل شريك بنسبته (نصيبي {{ report.my_percent | num }}%) حتى تدفعه الشركة.</p>
+    {% endif %}
+  </article>
+</section>
+
+<!-- Money movements -->
+<section class="card card--flush" id="money">
+  <header class="card__header card__header--table"><h2 class="card__title">الحركات المالية</h2><span class="muted">{{ txns | length }} حركة</span></header>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>التاريخ</th><th>النوع</th><th>المبلغ</th><th>المالك</th><th>الشريك</th><th>البيان</th><th><span class="sr-only">إجراءات</span></th></tr></thead>
+      <tbody>
+        {% for x in txns %}
+        <tr>
+          <td class="nowrap">{{ x.date.strftime('%d/%m/%Y') }}</td>
+          <td><span class="kind kind--{{ x.kind.value }}">{{ x.kind.label }}</span></td>
+          <td><strong>{{ x.amount | num }}</strong></td>
+          <td>{{ owner_map[x.owner_id].name if x.owner_id in owner_map else '' }}</td>
+          <td>{{ partner_map[x.partner_id].name if x.partner_id else '' }}</td>
+          <td class="notes">{{ x.description }}</td>
+          <td class="row-actions">
+            <button type="button" class="btn btn--icon btn--ghost" title="تعديل" aria-label="تعديل"
+              data-edit-dialog="txnDialog"
+              data-edit='{{ {"action": url_for("update_transaction", company_id=company.id, id=x.id) | string, "kind": x.kind.value, "date": x.date.isoformat(), "amount": x.amount, "owner_id": x.owner_id or "", "partner_id": x.partner_id or "", "description": x.description, "period_id": x.period_id} | tojson }}'>
+              <svg class="icon"><use href="#i-pencil" /></svg>
+            </button>
+            <form method="post" action="{{ url_for('delete_transaction', period_id=p.id, id=x.id) }}" data-confirm="حذف حركة «{{ x.kind.label }}» بمبلغ {{ x.amount | num }}؟">
+              <button type="submit" class="btn btn--icon btn--ghost btn--danger" title="حذف" aria-label="حذف"><svg class="icon"><use href="#i-trash" /></svg></button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="7" class="empty">لا توجد حركات مالية في هذه الفترة.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- Dialogs -->
+<dialog id="tripDialog" class="dialog dialog--wide" aria-labelledby="tripDialogTitle">
+  <form method="post" class="form-grid form-grid--3" data-trip-form>
+    <header class="dialog__header span-full">
+      <h2 id="tripDialogTitle" class="card__title"><svg class="icon"><use href="#i-pencil" /></svg>تعديل نقلة</h2>
+      <button type="button" class="btn btn--icon btn--ghost" data-close aria-label="إغلاق"><svg class="icon"><use href="#i-x" /></svg></button>
+    </header>
+    {{ trip_fields("edit-trip", trucks, company, periods) }}
+    <div class="actions span-full"><button type="submit" class="btn btn--primary">حفظ</button><button type="button" class="btn btn--ghost" data-close>إلغاء</button></div>
+  </form>
+</dialog>
+
+<dialog id="txnDialog" class="dialog" aria-labelledby="txnDialogTitle">
+  <form method="post" class="form-grid" data-txn-form>
+    <header class="dialog__header span-full">
+      <h2 id="txnDialogTitle" class="card__title"><svg class="icon"><use href="#i-pencil" /></svg>تعديل حركة</h2>
+      <button type="button" class="btn btn--icon btn--ghost" data-close aria-label="إغلاق"><svg class="icon"><use href="#i-x" /></svg></button>
+    </header>
+    {{ txn_fields("edit-txn", kinds, trucks, partners, owners, periods) }}
+    <div class="actions span-full"><button type="submit" class="btn btn--primary">حفظ</button><button type="button" class="btn btn--ghost" data-close>إلغاء</button></div>
+  </form>
+</dialog>
+
+<dialog id="periodDialog" class="dialog" aria-labelledby="periodDialogTitle">
+  <form method="post" action="{{ url_for('update_period', id=p.id) }}" class="form-grid">
+    <header class="dialog__header span-full">
+      <h2 id="periodDialogTitle" class="card__title"><svg class="icon"><use href="#i-calendar" /></svg>تعديل الفترة</h2>
+      <button type="button" class="btn btn--icon btn--ghost" data-close aria-label="إغلاق"><svg class="icon"><use href="#i-x" /></svg></button>
+    </header>
+    <div class="field span-full"><label for="pd-name">الاسم</label><input id="pd-name" name="name" value="{{ p.name }}" required /></div>
+    <div class="field"><label for="pd-start">من</label><input id="pd-start" type="date" name="start_date" value="{{ p.start_date.isoformat() }}" required /></div>
+    <div class="field"><label for="pd-end">إلى</label><input id="pd-end" type="date" name="end_date" value="{{ p.end_date.isoformat() }}" required /></div>
+    <div class="field span-full"><label for="pd-notes">ملاحظات</label><input id="pd-notes" name="notes" value="{{ p.notes }}" /></div>
+    <fieldset class="span-full fieldset">
+      <legend>نسب الشركاء في هذه الفترة</legend>
+      {% for partner in partners %}
+      <div class="field field--inline">
+        <label for="pd-share-{{ partner.id }}">{{ partner.name }}</label>
+        <input id="pd-share-{{ partner.id }}" type="number" name="share_{{ partner.id }}" min="0" max="100" step="0.01" value="{{ shares.get(partner.id, 0) | plain }}" />
+        <span class="muted">%</span>
+      </div>
+      {% else %}
+      <p class="muted">لا يوجد شركاء.</p>
+      {% endfor %}
+    </fieldset>
+    <fieldset class="span-full fieldset" data-fresh-start>
+      <legend>الأرصدة الافتتاحية</legend>
+      <label class="check"><input type="checkbox" name="fresh_start" value="true" {{ 'checked' if p.fresh_start }} data-fresh-toggle />بداية جديدة — لا تُرحَّل أرصدة الفترات السابقة</label>
+      <div class="form-grid" data-fresh-fields {{ 'hidden' if not p.fresh_start }}>
+        <div class="field"><label for="pd-open-company">حساب قديم على الشركة</label><input id="pd-open-company" type="number" step="0.01" name="opening_company" value="{{ p.opening_company | plain }}" /></div>
+        <div class="field"><label for="pd-open-trucks">حساب قديم للعربيات</label><input id="pd-open-trucks" type="number" step="0.01" name="opening_trucks" value="{{ p.opening_trucks | plain }}" /></div>
+        {% for partner in partners %}
+        <div class="field"><label for="pd-open-{{ partner.id }}">حساب قديم لـ{{ partner.name }}</label><input id="pd-open-{{ partner.id }}" type="number" step="0.01" name="opening_p{{ partner.id }}" value="{{ p.partner_openings.get(partner.id, 0) | plain }}" /></div>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <p class="form-hint span-full">تغيير التواريخ لا ينقل النقلات المسجلة؛ كل نقلة تبقى في فترتها ويمكن نقلها من نافذة تعديل النقلة.</p>
+    <div class="actions span-full"><button type="submit" class="btn btn--primary">حفظ</button><button type="button" class="btn btn--ghost" data-close>إلغاء</button></div>
+  </form>
+</dialog>
+
+{% include "partials/confirm_dialog.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='app.js') }}"></script>
+<script src="{{ url_for('static', path='transport.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "transport/_macros.html" import company_switcher %}
+{% block title %}الفترات — {{ app_name }}{% endblock %}
+
+{% block content %}
+<section class="card card--flush">
+  <header class="card__header card__header--table">
+    <h1 class="card__title"><svg class="icon"><use href="#i-calendar" /></svg>الفترات</h1>
+    <div class="actions">
+      {{ company_switcher(companies, company_id, "/transport/periods") }}
+      <button type="button" class="btn btn--primary" data-open="newPeriodDialog"><svg class="icon"><use href="#i-plus" /></svg>فترة جديدة</button>
+    </div>
+  </header>
+  <div class="table-wrap table-wrap--tall">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>الفترة</th><th>من</th><th>إلى</th><th>النقلات</th><th>الكمية</th><th>حساب الشركة</th><th>إجمالي سعرنا</th>
+          <th>واصل من الشركة</th><th>باقي على الشركة</th><th>باقي للعربيات</th><th>صافي نصيبي</th><th><span class="sr-only">إجراءات</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in reports %}
+        {% set t = r.totals %}
+        <tr>
+          <td class="nowrap"><a class="link" href="{{ url_for('period_page', id=r.period.id) }}">{{ r.period.name }}</a></td>
+          <td class="nowrap">{{ r.period.start_date.strftime('%d/%m/%Y') }}</td>
+          <td class="nowrap">{{ r.period.end_date.strftime('%d/%m/%Y') }}</td>
+          <td>{{ t.trips }}</td>
+          <td>{{ t.quantity | num }}</td>
+          <td>{{ t.company_amount | num }}</td>
+          <td>{{ t.margin | num }}</td>
+          <td>{{ t.company_payments | num }}</td>
+          <td><strong>{{ r.company.closing | num }}</strong></td>
+          <td>{{ r.trucks.closing | num }}</td>
+          <td>{{ t.my_share | num }}</td>
+          <td class="row-actions">
+            {% if not t.trips and not t.company_payments %}
+            <form method="post" action="{{ url_for('delete_period', id=r.period.id) }}" data-confirm="حذف {{ r.period.name }}؟">
+              <button type="submit" class="btn btn--icon btn--ghost btn--danger" title="حذف" aria-label="حذف"><svg class="icon"><use href="#i-trash" /></svg></button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="12" class="empty">لا توجد فترات بعد. سجّل أول نقلة وستُنشأ الفترة تلقائيًا.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<dialog id="newPeriodDialog" class="dialog" aria-labelledby="newPeriodTitle">
+  <form method="post" action="{{ url_for('create_period', company_id=company_id) }}" class="form-grid">
+    <header class="dialog__header span-full">
+      <h2 id="newPeriodTitle" class="card__title"><svg class="icon"><use href="#i-calendar" /></svg>فترة جديدة</h2>
+      <button type="button" class="btn btn--icon btn--ghost" data-close aria-label="إغلاق"><svg class="icon"><use href="#i-x" /></svg></button>
+    </header>
+    <div class="field span-full"><label for="np-name">الاسم</label><input id="np-name" name="name" placeholder="مثال: الأسبوع الثاني والعشرون" required /></div>
+    <div class="field"><label for="np-start">من</label><input id="np-start" type="date" name="start_date" required /></div>
+    <div class="field"><label for="np-end">إلى</label><input id="np-end" type="date" name="end_date" required /></div>
+    <p class="form-hint span-full">عادةً لا تحتاج لهذا: الفترات تُنشأ تلقائيًا عند تسجيل نقلة بتاريخ خارج الفترات الحالية. استخدمه لفترة بحدود مختلفة.</p>
+    <div class="actions span-full"><button type="submit" class="btn btn--primary">إنشاء</button><button type="button" class="btn btn--ghost" data-close>إلغاء</button></div>
+  </form>
+</dialog>
+{% include "partials/confirm_dialog.html" %}
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', path='app.js') }}"></script>{% endblock %}

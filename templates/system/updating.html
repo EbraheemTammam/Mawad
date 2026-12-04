@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{{ app_name }} — التحديث</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='styles.css') }}" />
+    <script>
+      try { document.documentElement.dataset.theme = localStorage.getItem("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch {}
+    </script>
+  </head>
+  <body>
+    {% include "icons.html" %}
+    <main class="container">
+      <section class="card empty-state updating">
+        {% if error %}
+        <svg class="icon empty-state__icon is-negative"><use href="#i-x" /></svg>
+        <h1 class="card__title">تعذّر التحديث</h1>
+        <p class="muted" dir="auto">{{ error }}</p>
+        <a class="btn btn--primary" href="/">رجوع</a>
+        {% else %}
+        <svg class="icon empty-state__icon"><use href="#i-download" /></svg>
+        <h1 class="card__title">تم التحديث — جاري إعادة التشغيل…</h1>
+        <p class="muted">سيُفتح البرنامج من جديد خلال ثوانٍ.</p>
+        <div class="spinner" aria-hidden="true"></div>
+        <script>
+          // Wait until a *new* server (different boot id) answers, then go home.
+          const oldBoot = "{{ boot }}";
+          const poll = async () => {
+            try {
+              const r = await fetch("/system/version", { cache: "no-store" });
+              if ((await r.json()).boot !== oldBoot) return location.replace("/");
+            } catch {}
+            setTimeout(poll, 1000);
+          };
+          setTimeout(poll, 2000);
+        </script>
+        {% endif %}
+      </section>
+    </main>
+  </body>
+</html>

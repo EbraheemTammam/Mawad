@@ -2,7 +2,7 @@
 
     uv run build.py
 
-Output: dist/WorkDay Tracker.exe (on Windows). The database is not bundled: the
+Output: dist/Work Ledger.exe (on Windows). The database is not bundled: the
 app creates/uses db.sqlite3 next to the executable, so an existing
 dist/db.sqlite3 is kept across rebuilds.
 
@@ -16,7 +16,7 @@ from pathlib import Path
 import PyInstaller.__main__
 
 ROOT = Path(__file__).resolve().parent
-APP_NAME = "WorkDay Tracker"
+APP_NAME = "Work Ledger"
 
 
 def data(src: str, dest: str) -> str:
@@ -34,6 +34,7 @@ def main() -> None:
         f"--icon={ROOT / 'favicon.ico'}",
         data("templates", "templates"),
         data("static", "static"),
+        data("pyproject.toml", "."),  # app version
         f"--distpath={ROOT / 'dist'}",
         f"--workpath={ROOT / 'build'}",
         f"--specpath={ROOT / 'build'}",  # keep the generated .spec out of the repo root

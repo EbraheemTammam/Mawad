@@ -3,6 +3,7 @@
 import logging
 import os
 import sys
+import tomllib
 from pathlib import Path
 
 # When bundled with PyInstaller, read-only resources (templates, static files)
@@ -21,7 +22,10 @@ FONT_PATH = STATIC_DIR / "fonts" / "Amiri-Regular.ttf"
 HOST = "127.0.0.1"
 PORT = 8080
 
-APP_TITLE = "WorkDay Tracker"
+APP_TITLE = "Work Ledger"
+# pyproject.toml is bundled into the executable, so this works frozen or not.
+APP_VERSION = tomllib.loads((RESOURCE_DIR / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+APP_NAME = "دفتر الأعمال"
 REPORT_TITLE = "بيان عدد ساعات عمل لودر أحمد تمام بشركة مواد لتدوير المخلفات"
 
 # A windowed (console=False) PyInstaller build has no stdout/stderr, which

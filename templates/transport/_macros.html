@@ -1,0 +1,160 @@
+{# One truck as a pill: plate letters, plate numbers, and an optional trailing badge. #}
+{% macro plate_chip(truck, count=none, count_title="") %}
+<span class="plate-chip">
+  {%- if truck.plate_letters %}<span class="plate-chip__letters">{{ truck.plate_letters }}</span>{% endif -%}
+  <span class="plate-chip__number">{{ truck.plate }}</span>
+  {%- if count is not none %}<span class="plate-chip__count" title="{{ count_title }}">{{ count }}</span>{% endif -%}
+</span>
+{% endmacro %}
+
+{# Searchable picker: a text input with a styled listbox; the chosen id goes into a hidden field.
+   items: dicts with text (shown in the input once picked), id, data (data-* passed on select),
+   name, trucks (rendered as plate chips), meta (small muted text), off (inactive), plates_first. #}
+{% macro combo(prefix, name, label, placeholder, items, required=false, empty="لا توجد نتائج") %}
+<label for="{{ prefix }}-{{ name }}">{{ label }}{{ caller() if caller }}</label>
+<div class="combo" data-combo-box>
+  <input id="{{ prefix }}-{{ name }}" data-combo="{{ name }}" placeholder="{{ placeholder }}" autocomplete="off"
+    role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="{{ prefix }}-{{ name }}-list" {{ 'required' if required }} />
+  <svg class="icon combo__icon" aria-hidden="true"><use href="#i-search" /></svg>
+  <input type="hidden" name="{{ name }}" />
+  <ul class="combo__list" id="{{ prefix }}-{{ name }}-list" role="listbox" hidden>
+    {% for item in items %}
+    {% set chips %}{% if item.trucks %}<span class="combo__plates">{% for t in item.trucks %}{{ plate_chip(t) }}{% endfor %}</span>{% endif %}{% endset %}
+    <li class="combo__option{{ ' is-off' if item.off }}" role="option" id="{{ prefix }}-{{ name }}-{{ item.id }}" aria-selected="false"
+      data-id="{{ item.id }}" data-text="{{ item.text }}"
+      data-search="{{ item.text }} {% for t in item.trucks or [] %}{{ t.plate_letters }} {{ t.plate }} {% endfor %}"
+      {%- for k, v in (item.data or {}).items() %} data-{{ k }}="{{ v }}"{% endfor %}>
+      <span class="combo__main">
+        {% if item.plates_first %}{{ chips }}{% endif %}
+        {% if item.name %}<span class="combo__name">{{ item.name }}</span>{% endif %}
+        {% if not item.plates_first %}{{ chips }}{% endif %}
+      </span>
+      {% if item.meta or item.off %}<span class="combo__meta">{% if item.off %}<span class="badge badge--off">{{ item.off_label or "موقوفة" }}</span>{% endif %}{{ item.meta or '' }}</span>{% endif %}
+    </li>
+    {% endfor %}
+    <li class="combo__empty" data-combo-empty hidden>{{ empty }}</li>
+  </ul>
+</div>
+{% endmacro %}
+
+{% macro trip_fields(prefix, trucks, company, periods=None) %}
+<span hidden data-pricing data-unit="{{ company.unit_price | plain }}"
+  data-km='{{ {"ub": company.km_unit_base, "ur": company.km_unit_rate, "tb": company.km_truck_base, "tr": company.km_truck_rate} | tojson }}'></span>
+<div class="field">
+  <label for="{{ prefix }}-date">التاريخ</label>
+  <input id="{{ prefix }}-date" type="date" name="date" value="{{ now().date().isoformat() }}" required />
+</div>
+<div class="field">
+  {% set items = [] %}
+  {% for t in trucks | sort(attribute="active", reverse=true) %}
+  {% set owner = t.owner_name if t.owner_name and t.owner_name != t.plate else "" %}
+  {% set meta = [(t.capacity_m3 | num ~ " م³") if t.capacity_m3, "بالمسافة" if t.distance_priced else ("سعر " ~ (t.truck_price | num))] | select | join(" · ") %}
+  {% set _ = items.append({"text": t.label, "id": t.id, "name": owner, "trucks": [t], "plates_first": true, "meta": meta, "off": not t.active,
+       "data": {"capacity": t.capacity_m3 | plain, "price": t.truck_price | plain, "pricing": "distance" if t.distance_priced else "fixed"}}) %}
+  {% endfor %}
+  {{ combo(prefix, "truck_id", "العربية", "ابحث برقم العربية أو اسم المالك", items, required=true) }}
+</div>
+<div class="field">
+  <label for="{{ prefix }}-trips">عدد النقل</label>
+  <input id="{{ prefix }}-trips" type="number" name="trips" min="1" step="1" value="1" required />
+</div>
+<div class="field">
+  <label for="{{ prefix }}-capacity">التكعيب (م³)</label>
+  <input id="{{ prefix }}-capacity" type="number" name="capacity_m3" min="0" step="0.01" required />
+</div>
+<div class="field">
+  <label for="{{ prefix }}-deduction">خصم (م³)</label>
+  <input id="{{ prefix }}-deduction" type="number" name="deduction_m3" min="0" step="0.01" value="0" />
+</div>
+<div class="field" data-distance-field hidden>
+  <label for="{{ prefix }}-distance">المسافة (كم)</label>
+  <input id="{{ prefix }}-distance" type="number" name="distance_km" min="0.01" step="0.01" placeholder="أدخل المسافة" />
+  <span class="form-hint">الشركة {{ company.km_unit_base | num }} + (كم − 1) × {{ company.km_unit_rate | num }} · العربيات {{ company.km_truck_base | num }} + (كم − 1) × {{ company.km_truck_rate | num }}</span>
+</div>
+<div class="field">
+  <label for="{{ prefix }}-unit">سعر الوحدة للشركة</label>
+  <input id="{{ prefix }}-unit" type="number" name="unit_price" min="0" step="0.01" value="{{ company.unit_price | plain }}" data-default="{{ company.unit_price }}" required />
+</div>
+<div class="field">
+  <label for="{{ prefix }}-truckprice">سعر العربيات</label>
+  <input id="{{ prefix }}-truckprice" type="number" name="truck_price" min="0" step="0.01" required />
+</div>
+<div class="field">
+  <label for="{{ prefix }}-notes">ملاحظات</label>
+  <input id="{{ prefix }}-notes" type="text" name="notes" />
+</div>
+{% if periods %}
+<div class="field">
+  <label for="{{ prefix }}-period">الفترة</label>
+  <select id="{{ prefix }}-period" name="period_id">
+    {% for p in periods | reverse %}<option value="{{ p.id }}">{{ p.name }} ({{ p.start_date.strftime('%d/%m') }} - {{ p.end_date.strftime('%d/%m') }})</option>{% endfor %}
+  </select>
+</div>
+{% endif %}
+<p class="form-preview span-full" data-trip-preview aria-live="polite"></p>
+{% endmacro %}
+
+{% macro txn_fields(prefix, kinds, trucks, partners, owners, periods=None) %}
+<div class="field">
+  <label for="{{ prefix }}-kind">النوع</label>
+  <select id="{{ prefix }}-kind" name="kind" required data-kind-select>
+    {% for k in kinds %}<option value="{{ k.value }}" data-hint="{{ k.hint }}">{{ k.label }}</option>{% endfor %}
+  </select>
+</div>
+<div class="field">
+  <label for="{{ prefix }}-date">التاريخ</label>
+  <input id="{{ prefix }}-date" type="date" name="date" value="{{ now().date().isoformat() }}" required />
+</div>
+<div class="field">
+  <label for="{{ prefix }}-amount">المبلغ</label>
+  <input id="{{ prefix }}-amount" type="number" name="amount" step="0.01" required />
+</div>
+<div class="field" data-for-kinds="company_advance own_advance truck_payment" data-required-for="own_advance truck_payment">
+  {% set items = [] %}
+  {% for o in owners %}
+  {% set owned = trucks | selectattr("owner_id", "equalto", o.id) | list %}
+  {% set placeholder = (owned | map(attribute="plate") | list) == [o.name] %}
+  {% set _ = items.append({"text": o.name, "id": o.id, "name": "" if placeholder else o.name, "trucks": owned, "off": not o.active, "off_label": "موقوف",
+       "meta": "" if placeholder or not owned else (owned | length) ~ " عربية"}) %}
+  {% endfor %}
+  {% call combo(prefix, "owner_id", "صاحب العربيات", "ابحث باسم المالك أو رقم العربية", items) %} <span class="muted" data-optional>(اختياري)</span>{% endcall %}
+</div>
+<div class="field" data-for-kinds="partner_payment partner_adjustment truck_payment" data-required-for="partner_payment partner_adjustment">
+  <label for="{{ prefix }}-partner"><span data-partner-label>الشريك</span></label>
+  <select id="{{ prefix }}-partner" name="partner_id">
+    <option value="">—</option>
+    {% for p in partners %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
+  </select>
+</div>
+<div class="field">
+  <label for="{{ prefix }}-desc">البيان</label>
+  <input id="{{ prefix }}-desc" type="text" name="description" placeholder="مثال: بيد سيف لأمير" />
+</div>
+{% if periods %}
+<div class="field">
+  <label for="{{ prefix }}-period">الفترة</label>
+  <select id="{{ prefix }}-period" name="period_id">
+    {% for p in periods | reverse %}<option value="{{ p.id }}">{{ p.name }} ({{ p.start_date.strftime('%d/%m') }} - {{ p.end_date.strftime('%d/%m') }})</option>{% endfor %}
+  </select>
+</div>
+{% endif %}
+<p class="form-hint span-full" data-kind-hint></p>
+{% endmacro %}
+
+{% macro money_row(label, value, cls="", sign="") %}
+<div class="ledger__row {{ cls }}">
+  <dt>{{ label }}</dt>
+  <dd class="{{ 'is-negative' if value < -0.005 }}">{{ sign }}{{ value | num }}</dd>
+</div>
+{% endmacro %}
+
+{% macro company_switcher(companies, current_id, action) %}
+{% if companies | length > 1 %}
+<form method="get" action="{{ action }}" class="company-switch">
+  <svg class="icon"><use href="#i-building" /></svg>
+  <select name="company" aria-label="الشركة" onchange="this.form.submit()">
+    {% for c in companies %}<option value="{{ c.id }}" {{ 'selected' if c.id == current_id }}>{{ c.name }}</option>{% endfor %}
+  </select>
+</form>
+{% endif %}
+{% endmacro %}

@@ -1,0 +1,33 @@
+# Builds the Windows executable and publishes it as a GitHub release, which the
+# app's "update" button downloads. To release: bump `version` in pyproject.toml,
+# commit, then `git tag v<version> && git push --tags`.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Check tag matches pyproject version
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' pyproject.toml | cut -d'"' -f2)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME != v$version"; exit 1; }
+
+      - name: Build
+        run: uv run build.py
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
+          generate_release_notes: true

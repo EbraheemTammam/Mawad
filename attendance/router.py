@@ -1,29 +1,24 @@
-import datetime as dt
 from typing import Annotated
 from urllib.parse import quote, urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
-from fastapi.templating import Jinja2Templates
 
-from settings import REPORT_TITLE, TEMPLATES_DIR
+from settings import REPORT_TITLE
+from templating import templates
 
 from . import exports, repository
-from .schemas import ExportForm, WorkDayFilter, WorkDayForm, format_hm, format_time_ar, hours
+from .schemas import ExportForm, WorkDayFilter, WorkDayForm, hours
 
-router = APIRouter()
-templates = Jinja2Templates(directory=TEMPLATES_DIR)
-templates.env.filters["time_ar"] = format_time_ar
-templates.env.filters["hours"] = hours
-templates.env.filters["hm"] = format_hm
-templates.env.globals["now"] = dt.datetime.now
+router = APIRouter(prefix="/loader")
 
 
 def back_to_list(request: Request) -> RedirectResponse:
     """Redirect to the page the form was submitted from, keeping the active filters."""
     referer = urlsplit(request.headers.get("referer", ""))
-    target = f"{referer.path}?{referer.query}" if referer.path == "/" else str(request.url_for("home"))
+    home = request.url_for("home")
+    target = f"{referer.path}?{referer.query}" if referer.path == home.path else str(home)
     return RedirectResponse(target, status_code=303)
 
 
@@ -35,13 +30,13 @@ def attachment(buffer, filename: str, media_type: str) -> StreamingResponse:
     )
 
 
-@router.get("/", response_class=HTMLResponse)
+@router.get("", response_class=HTMLResponse)
 def home(request: Request, filters: Annotated[WorkDayFilter, Query()]):
     workdays = repository.list_workdays(filters)
     total_minutes = sum(wd.work_minutes for wd in workdays)
     return templates.TemplateResponse(
         request,
-        "home.html",
+        "loader.html",
         {
             "workdays": workdays,
             "filters": filters,

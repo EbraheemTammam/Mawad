@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block title %}اللودر — {{ app_name }}{% endblock %}
 
 {% macro workday_fields(prefix, defaults={}) %}
 <div class="field">
@@ -163,6 +164,7 @@
               class="btn btn--icon btn--ghost"
               title="تعديل"
               aria-label="تعديل"
+              data-edit-dialog="editDialog"
               data-edit='{{ {
                 "action": url_for("update_workday", id=workday.id) | string,
                 "date": workday.date.strftime("%Y-%m-%d"),
@@ -223,19 +225,11 @@
   </form>
 </dialog>
 
-<!-- Delete confirmation dialog -->
-<dialog id="confirmDialog" class="dialog dialog--sm">
-  <form method="dialog">
-    <p id="confirmMessage" class="dialog__message"></p>
-    <div class="actions">
-      <button value="ok" class="btn btn--danger-solid">حذف</button>
-      <button value="cancel" class="btn btn--ghost" autofocus>إلغاء</button>
-    </div>
-  </form>
-</dialog>
+{% include "partials/confirm_dialog.html" %}
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', path='app.js') }}"></script>
 <script>
   const toMinutes = (hhmm) => {
     const [h, m] = hhmm.split(":").map(Number);
@@ -268,40 +262,8 @@
     updatePreview(form);
   });
 
-  // Edit dialog
-  const editDialog = document.getElementById("editDialog");
-  const editForm = editDialog.querySelector("form");
-  document.querySelectorAll("[data-edit]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const { action, ...values } = JSON.parse(button.dataset.edit);
-      editForm.action = action;
-      for (const [name, value] of Object.entries(values)) editForm.elements[name].value = value;
-      updatePreview(editForm);
-      editDialog.showModal();
-    });
-  });
-  editDialog.querySelectorAll("[data-close]").forEach((b) => b.addEventListener("click", () => editDialog.close()));
-  editDialog.addEventListener("click", (e) => e.target === editDialog && editDialog.close()); // backdrop click
-
-  // Delete confirmation
-  const confirmDialog = document.getElementById("confirmDialog");
-  document.querySelectorAll("form[data-confirm]").forEach((form) => {
-    form.addEventListener("submit", (event) => {
-      if (form.dataset.confirmed) return;
-      event.preventDefault();
-      document.getElementById("confirmMessage").textContent = form.dataset.confirm;
-      confirmDialog.returnValue = "";
-      confirmDialog.showModal();
-      confirmDialog.addEventListener(
-        "close",
-        () => {
-          if (confirmDialog.returnValue !== "ok") return;
-          form.dataset.confirmed = "1";
-          form.requestSubmit();
-        },
-        { once: true },
-      );
-    });
-  });
+  document.querySelectorAll("[data-workday-form]").forEach((form) =>
+    form.addEventListener("form:filled", () => updatePreview(form)),
+  );
 </script>
 {% endblock %}
