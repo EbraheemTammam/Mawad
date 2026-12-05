@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% from "pricing/_macros.html" import page_head %}
+{% from "partials/charts.html" import chart_card, insights_list %}
+{% block title %}تحليل الأسعار — {{ app_name }}{% endblock %}
+
+{% block content %}
+{{ page_head("تحليل الأسعار", "ما الذي يحرّك أسعارك، وأين كانت قليلة أو عالية.", "analysis") }}
+
+{% if not a.jobs %}
+<section class="card empty-state">
+  <p>لا توجد أعمال بعد. سجّل أعمالك السابقة وسيظهر التحليل هنا.</p>
+  <a class="btn btn--primary" href="/pricing">الذهاب إلى سجل الأعمال</a>
+</section>
+{% else %}
+{% set s = a.stats %}
+<section class="stats" aria-label="ملخص">
+  <article class="stat">
+    <span class="stat__icon stat__icon--blue"><svg class="icon"><use href="#i-history" /></svg></span>
+    <div><p class="stat__label">أعمال مسجلة</p><p class="stat__value stat__value--prop">{{ s.n }}</p>
+      <p class="stat__hint">آخرها {{ s.last.strftime('%d/%m/%Y') }}</p></div>
+  </article>
+  <article class="stat">
+    <span class="stat__icon stat__icon--violet"><svg class="icon"><use href="#i-tag" /></svg></span>
+    <div><p class="stat__label">متوسط سعر المتر</p><p class="stat__value stat__value--prop">{{ s.avg_price | num }}</p>
+      <p class="stat__hint">كل الأنواع</p></div>
+  </article>
+  <article class="stat">
+    <span class="stat__icon stat__icon--green"><svg class="icon"><use href="#i-check" /></svg></span>
+    <div><p class="stat__label">أسعار كانت مناسبة</p><p class="stat__value stat__value--prop">{{ s.fair_share | num(0) }}%</p>
+      <p class="stat__hint">الباقي كان قليل أو عالي</p></div>
+  </article>
+  <article class="stat">
+    <span class="stat__icon stat__icon--amber"><svg class="icon"><use href="#i-gauge" /></svg></span>
+    <div><p class="stat__label">آخر سعر سولار مسجل</p><p class="stat__value stat__value--prop">{{ s.diesel | num }}</p>
+      {% if a.effects %}<p class="stat__hint">كل جنيه ≈ {{ a.effects.per_diesel | num }} للمتر</p>{% endif %}</div>
+  </article>
+</section>
+
+{% if a.insights %}
+<section class="card" aria-labelledby="insights-title">
+  <header class="card__header">
+    <h2 class="card__title" id="insights-title"><svg class="icon"><use href="#i-lightbulb" /></svg>اقتراحات</h2>
+    <a class="btn btn--primary btn--sm" href="/pricing/estimate"><svg class="icon"><use href="#i-sparkles" /></svg>اقتراح سعر لعمل جديد</a>
+  </header>
+  {{ insights_list(a.insights) }}
+</section>
+{% endif %}
+
+<section class="card card--flush" aria-labelledby="kinds-title">
+  <header class="card__header card__header--table"><h2 class="card__title" id="kinds-title">حسب النوع</h2></header>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>النوع</th><th>عدد الأعمال</th><th>متوسط سعر المتر</th><th>متوسط المسافة</th><th>نتيجة السعر</th><th>فرق السعر المناسب عن الأسفلت</th><th>آخر عمل</th></tr></thead>
+      <tbody>
+        {% for r in a.kinds %}
+        <tr class="{{ 'is-muted' if not r.n }}">
+          <td class="nowrap"><span class="kind-tag"><span class="viz__key viz__key--dot viz-{{ r.kind.slot }}"></span><strong>{{ r.kind.label }}</strong></span></td>
+          <td>{{ r.n }}</td>
+          <td>{{ r.avg_price | num if r.n else '—' }}</td>
+          <td>{{ (r.avg_km | num ~ ' كم') if r.n else '—' }}</td>
+          <td>
+            {% if r.n %}
+            <div class="fitbar" role="img" aria-label="قليل {{ r.fits[fits[0]] }}، مناسب {{ r.fits[fits[1]] }}، عالي {{ r.fits[fits[2]] }}">
+              {% for f in fits %}{% if r.fits[f] %}<span class="fitbar__part fit--{{ f.value }}" style="flex-grow: {{ r.fits[f] }}" title="{{ f.short }}: {{ r.fits[f] }}"></span>{% endif %}{% endfor %}
+            </div>
+            <span class="fitbar__legend">{% for f in fits %}<span><span class="fit-dot fit--{{ f.value }}"></span>{{ f.short }} {{ r.fits[f] }}</span>{% endfor %}</span>
+            {% else %}—{% endif %}
+          </td>
+          <td>{{ (a.effects.kind_offset[r.kind] | num) if a.effects and r.kind.value != 'asphalt' and r.n else '—' }}</td>
+          <td class="nowrap">{{ r.last.strftime('%d/%m/%Y') if r.last else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<div class="viz-grid">
+  {% for c in a.charts %}{{ chart_card(c) }}{% endfor %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', path='dashboard.js') }}" defer></script>{% endblock %}

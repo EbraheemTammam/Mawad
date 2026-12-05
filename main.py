@@ -25,6 +25,7 @@ from webview.errors import WebViewException
 import settings
 from attendance.router import router as loader_router
 from database import init_db
+from pricing.router import router as pricing_router
 from settings import logger
 from system.router import router as system_router
 from transport.router import router as transport_router
@@ -39,6 +40,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(title=settings.APP_TITLE, lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(loader_router)
 app.include_router(transport_router)
+app.include_router(pricing_router)
 app.include_router(system_router)
 
 

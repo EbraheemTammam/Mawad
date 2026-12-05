@@ -1,0 +1,64 @@
+{% macro page_head(title, subtitle, active) %}
+<section class="card dash-head">
+  <div>
+    <h1>{{ title }}</h1>
+    <p class="muted">{{ subtitle }}</p>
+  </div>
+</section>
+{% endmacro %}
+
+{# A row of radio "chips": one choice out of a few, all visible. #}
+{% macro choices(name, options, selected, legend) %}
+<fieldset class="choices">
+  <legend>{{ legend }}</legend>
+  <div class="choices__row">
+    {% for o in options %}
+    <label class="choice choice--{{ o.value }}"><input type="radio" name="{{ name }}" value="{{ o.value }}" {{ 'checked' if o.value == selected }} required /><span>{{ o.label }}</span></label>
+    {% endfor %}
+  </div>
+</fieldset>
+{% endmacro %}
+
+{# Add / edit a past job. Filled by app.js from data-edit JSON (radio groups take .value too). #}
+{% macro job_dialog(kinds, pressures, fits, today, latest_diesel) %}
+<dialog id="jobDialog" class="dialog dialog--wide" aria-labelledby="jobDialogTitle">
+  <form method="post" class="job-form">
+    <header class="dialog__header">
+      <h2 id="jobDialogTitle" class="card__title"><svg class="icon"><use href="#i-history" /></svg>عمل سابق</h2>
+      <button type="button" class="btn btn--icon btn--ghost" data-close aria-label="إغلاق"><svg class="icon"><use href="#i-x" /></svg></button>
+    </header>
+
+    <fieldset class="job-section">
+      <legend><span class="job-section__num">1</span>العمل</legend>
+      <div class="job-section__wide">{{ choices("kind", kinds, "asphalt", "النوع") }}</div>
+      <div class="field job-section__wide"><label for="j-title">اسم العمل <span class="muted">(اختياري)</span></label><input id="j-title" name="title" placeholder="مثال: طريق القرية — المقاول فلان" /></div>
+      <div class="field"><label for="j-start">من تاريخ</label><input id="j-start" type="date" name="start_date" required /></div>
+      <div class="field"><label for="j-end">إلى تاريخ <span class="muted">(اختياري)</span></label><input id="j-end" type="date" name="end_date" /></div>
+    </fieldset>
+
+    <fieldset class="job-section">
+      <legend><span class="job-section__num">2</span>ظروف العمل وقتها</legend>
+      <div class="field"><label for="j-km">المسافة (كم)</label><input id="j-km" type="number" name="distance_km" min="0.1" step="0.1" inputmode="decimal" required /></div>
+      <div class="field"><label for="j-diesel">سعر السولار (للتر)</label><input id="j-diesel" type="number" name="diesel_price" min="0.01" step="0.01" inputmode="decimal" required /></div>
+      <div class="job-section__wide">{{ choices("pressure", pressures, "normal", "ضغط الشغل على العربيات") }}</div>
+    </fieldset>
+
+    <fieldset class="job-section">
+      <legend><span class="job-section__num">3</span>السعر والنتيجة</legend>
+      <div class="field"><label for="j-price">سعر المتر</label><input id="j-price" type="number" name="price" min="0.01" step="0.01" inputmode="decimal" required /></div>
+      <div class="field"><label for="j-qty">الكمية م³ <span class="muted">(اختياري)</span></label><input id="j-qty" type="number" name="quantity_m3" min="0" step="0.01" inputmode="decimal" /></div>
+      <div class="job-section__wide">{{ choices("fit", fits, "fair", "السعر كان") }}</div>
+      <div class="field job-section__full"><label for="j-notes">ملاحظات <span class="muted">(اختياري)</span></label><input id="j-notes" name="notes" /></div>
+    </fieldset>
+
+    <footer class="dialog__footer actions"><button type="submit" class="btn btn--primary">حفظ</button><button type="button" class="btn btn--ghost" data-close>إلغاء</button></footer>
+  </form>
+</dialog>
+{% endmacro %}
+
+{% macro new_job_values(today, latest_diesel, extra={}) %}
+{%- set values = dict(action="/pricing/jobs", kind="asphalt", title="", start_date=today.isoformat(), end_date="", distance_km="",
+    diesel_price=(latest_diesel | plain if latest_diesel else ""), pressure="normal", price="", quantity_m3="", fit="fair", notes="") -%}
+{%- set _ = values.update(extra) -%}
+{{ values | tojson }}
+{%- endmacro %}

@@ -1,70 +1,7 @@
 {% extends "base.html" %}
 {% from "transport/_macros.html" import company_switcher %}
+{% from "partials/charts.html" import chart_card, insights_list %}
 {% block title %}التحليل — {{ company.name }}{% endblock %}
-
-{# One chart card: legend, inline SVG (columns and/or lines), hover layer, and a table view. #}
-{% macro chart_card(c) %}
-<section class="card viz" aria-labelledby="{{ c.id }}-title">
-  <header class="viz__head">
-    <div>
-      <h2 class="card__title" id="{{ c.id }}-title">{{ c.title }}</h2>
-      <p class="viz__sub">{{ c.subtitle }}</p>
-    </div>
-    {% if c.legend %}
-    <ul class="viz__legend">
-      {% for s in c.series %}<li><span class="viz__key viz__key--{{ s.kind }} viz-{{ s.key }}"></span>{{ s.name }}</li>{% endfor %}
-    </ul>
-    {% endif %}
-  </header>
-  <div class="viz__frame" data-chart>
-    <svg viewBox="0 0 {{ c.width }} {{ c.height }}" dir="ltr" role="img" tabindex="0"
-      aria-label="{{ c.title }}: {{ c.subtitle }}. استخدم الأسهم للتنقل بين الفترات، أو افتح عرض الجدول.">
-      <g class="viz__grid">
-        {% for y, label in c.ticks %}
-        <line x1="56" x2="{{ c.width - 18 }}" y1="{{ y }}" y2="{{ y }}" />
-        <text x="48" y="{{ y }}" dy="0.32em" text-anchor="end">{{ label }}</text>
-        {% endfor %}
-      </g>
-      <line class="viz__zero" x1="56" x2="{{ c.width - 18 }}" y1="{{ c.zero_y }}" y2="{{ c.zero_y }}" />
-      <g class="viz__xaxis">
-        {% for x, label in c.xticks %}<text x="{{ x }}" y="{{ c.height - 8 }}" text-anchor="middle">{{ label }}</text>{% endfor %}
-      </g>
-      <line class="viz__cross" x1="0" x2="0" y1="18" y2="{{ c.height - 30 }}" data-cross />
-      <g class="viz__bars">
-        {% for b in c.bars %}<path d="{{ b.d }}" class="viz-{{ b.key }}" />{% endfor %}
-      </g>
-      {% for l in c.lines %}
-      <path d="{{ l.d }}" class="viz__line viz-{{ l.key }}" />
-      <circle cx="{{ l.end[0] }}" cy="{{ l.end[1] }}" r="4.5" class="viz__dot viz-{{ l.key }}" />
-      {% endfor %}
-      <g data-dots></g>
-      <g class="viz__hits">
-        {% for h in c.hits %}<rect x="{{ h.x }}" y="0" width="{{ h.w }}" height="{{ c.height }}" data-cx="{{ h.cx }}" data-tip="{{ h.tip }}" />{% endfor %}
-      </g>
-    </svg>
-    <div class="viz__tip" role="status" aria-live="polite" hidden data-tip-box></div>
-  </div>
-  {% if c.lines %}
-  <p class="viz__ends">
-    {% for l in c.lines %}<span><span class="viz__key viz__key--line viz-{{ l.key }}"></span>{{ c.series[loop.index0].name }} الآن: <strong>{{ l.label }}</strong></span>{% endfor %}
-  </p>
-  {% endif %}
-  <details class="viz__table">
-    <summary><svg class="icon"><use href="#i-table" /></svg>عرض كجدول</summary>
-    <div class="table-wrap">
-      <table class="table table--compact">
-        <thead><tr><th>الفترة</th>{% for s in c.series %}<th>{{ s.name }}</th>{% endfor %}</tr></thead>
-        <tbody>
-          {% for title in c.titles %}
-          {% set i = loop.index0 %}
-          <tr><td class="nowrap">{{ title }}</td>{% for s in c.series %}<td>{{ s.values[i] | num }}</td>{% endfor %}</tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </details>
-</section>
-{% endmacro %}
 
 {% block content %}
 {% set s = dash.stats %}
@@ -119,18 +56,7 @@
     <h2 class="card__title" id="insights-title"><svg class="icon"><use href="#i-lightbulb" /></svg>اقتراحات</h2>
     <span class="muted">مبنية على أرقام آخر فترة والمدة المختارة</span>
   </header>
-  <ul class="insights">
-    {% for i in dash.insights %}
-    <li class="insight insight--{{ i.level }}">
-      <span class="insight__icon"><svg class="icon"><use href="#{{ i.icon }}" /></svg></span>
-      <div class="insight__body">
-        <p class="insight__title"><span class="insight__tag">{{ i.label }}</span>{{ i.title }}</p>
-        <p class="insight__detail">{{ i.detail }}</p>
-      </div>
-      {% if i.href %}<a class="btn btn--ghost btn--sm" href="{{ i.href }}">فتح</a>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
+  {{ insights_list(dash.insights) }}
 </section>
 {% endif %}
 

@@ -144,6 +144,27 @@ def connect() -> Iterator[sqlite3.Connection]:
         connection.close()
 
 
+# Past jobs, for pricing new ones. `price` is what was charged per m³ and `fit` how it
+# turned out in hindsight (low / fair / high).
+PRICING_SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobs (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,                       -- asphalt | sinn | dirt
+    title TEXT NOT NULL DEFAULT '',
+    start_date TEXT NOT NULL,
+    end_date TEXT,
+    distance_km REAL NOT NULL,
+    diesel_price REAL NOT NULL,
+    pressure TEXT NOT NULL DEFAULT 'normal',  -- work pressure on trucks: low | normal | high
+    price REAL NOT NULL,
+    fit TEXT NOT NULL DEFAULT 'fair',         -- low | fair | high
+    quantity_m3 REAL,
+    notes TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_jobs_date ON jobs(start_date);
+"""
+
+
 # Columns added after the first release of a table: (table, column, definition).
 MIGRATIONS = [
     ("companies", "km_unit_base", "REAL NOT NULL DEFAULT 13"),
@@ -163,7 +184,7 @@ MIGRATIONS = [
 
 def init_db() -> None:
     with connect() as connection:
-        connection.executescript(LOADER_SCHEMA + TRANSPORT_SCHEMA)
+        connection.executescript(LOADER_SCHEMA + TRANSPORT_SCHEMA + PRICING_SCHEMA)
         for table, column, definition in MIGRATIONS:
             columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})")}
             if column not in columns:

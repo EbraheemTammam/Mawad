@@ -30,17 +30,12 @@
           </span>
         </a>
         {% set path = request.url.path %}
-        <nav class="nav" aria-label="الأقسام">
-          {% for href, icon, label in [
-            ("/transport", "i-truck", "النقل"),
-            ("/transport/periods", "i-calendar", "الفترات"),
-            ("/transport/dashboard", "i-chart", "التحليل"),
-            ("/loader", "i-clock", "اللودر"),
-            ("/transport/settings", "i-settings", "الإعدادات"),
-          ] %}
-          {% set active = path == href or (href == "/transport" and path.startswith("/transport/periods/")) %}
-          <a href="{{ href }}" class="nav__link{{ ' is-active' if active }}"{{ ' aria-current="page"' | safe if active }}>
-            <svg class="icon"><use href="#{{ icon }}" /></svg><span>{{ label }}</span>
+        {% set current = nav_section(path) %}
+        <nav class="nav" aria-label="نوع العمل">
+          {% for section in nav_sections %}
+          {% set active = current and current.key == section.key %}
+          <a href="{{ section.href }}" class="nav__link{{ ' is-active' if active }}"{{ ' aria-current="true"' | safe if active }}>
+            <svg class="icon"><use href="#{{ section.icon }}" /></svg><span>{{ section.label }}</span>
           </a>
           {% endfor %}
         </nav>
@@ -53,6 +48,18 @@
           <svg class="icon icon--moon"><use href="#i-moon" /></svg>
         </button>
       </div>
+      {% if current and current.pages | length > 1 %}
+      <div class="subnav">
+        <nav class="container subnav__inner" aria-label="صفحات {{ current.label }}">
+          {% for page in current.pages %}
+          {% set active = page.matches(path) %}
+          <a href="{{ page.href }}" class="subnav__link{{ ' is-active' if active }}"{{ ' aria-current="page"' | safe if active }}>
+            <svg class="icon"><use href="#{{ page.icon }}" /></svg>{{ page.label }}
+          </a>
+          {% endfor %}
+        </nav>
+      </div>
+      {% endif %}
     </header>
 
     <main class="container stack">{% block content %}{% endblock %}</main>
@@ -105,6 +112,8 @@
         root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
         try { localStorage.setItem("theme", root.dataset.theme); } catch {}
       });
+      // Narrow windows: keep the current page's tab visible in the sub-nav.
+      document.querySelector(".subnav__link.is-active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     </script>
     <script src="{{ url_for('static', path='update.js') }}"></script>
     {% block scripts %}{% endblock %}

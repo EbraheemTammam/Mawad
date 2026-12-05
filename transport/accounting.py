@@ -7,8 +7,9 @@ Rules (verified against the original Excel workbook):
   advance an owner received (company-funded or mine) and by truck payments.
   The same balance is also kept per truck owner; whatever is not tied to an
   owner (old opening balances, unassigned payments) is shown as "unassigned".
-- Margin = company amount − truck amount.  After company deductions it is the
-  pool split between partners (frozen % per period); the rest is mine.
+- Margin = company amount − truck amount.  After company deductions and expenses
+  it is the pool split between partners (frozen % per period); the rest is mine.
+  So every partner, me included, bears expenses by their percentage.
 - Balances carry forward from one period to the next, except into a period marked
   as a fresh start, which opens with its own stated balances instead.
 - Money the company still owes is not profit in hand yet: every partner (me included)
@@ -36,6 +37,7 @@ class Totals:
     company_advances_to_trucks: float = 0
     own_advances: float = 0
     company_deductions: float = 0
+    expenses: float = 0                  # paid by me for the work; shared by percentage
     truck_payments: float = 0
     partner_shares: dict[int, float] = field(default_factory=dict)
     partner_payments: dict[int, float] = field(default_factory=dict)
@@ -47,7 +49,7 @@ class Totals:
 
     @property
     def pool(self) -> float:
-        return self.margin - self.company_deductions
+        return self.margin - self.company_deductions - self.expenses
 
     @property
     def my_share(self) -> float:
@@ -75,7 +77,7 @@ class Totals:
 
     @property
     def cash_out(self) -> float:
-        return self.own_advances + self.truck_payments + sum(self.partner_payments.values())
+        return self.own_advances + self.truck_payments + self.expenses + sum(self.partner_payments.values())
 
 
 def period_totals(trips: list[Trip], txns: list[Transaction], shares: dict[int, float]) -> Totals:
@@ -97,6 +99,8 @@ def period_totals(trips: list[Trip], txns: list[Transaction], shares: dict[int, 
                 t.own_advances += x.amount
             case K.COMPANY_DEDUCTION:
                 t.company_deductions += x.amount
+            case K.EXPENSE:
+                t.expenses += x.amount
             case K.TRUCK_PAYMENT:
                 t.truck_payments += x.amount
             case K.PARTNER_PAYMENT:
@@ -177,6 +181,7 @@ class PartnerLine:
     payments: float
     adjustments: float
     held_back: float = 0  # share_percent of what the company still owes
+    expenses: float = 0   # share_percent of the period's expenses (already taken out of `share`)
 
     @property
     def due_now(self) -> float:
@@ -281,6 +286,7 @@ def build_report(
             share_percent=shares.get(pid, 0),
             balance=Balance(partner_bal[pid], partner_bal[pid] + totals.partner_delta(pid)),
             share=totals.partner_shares.get(pid, 0),
+            expenses=totals.expenses * shares.get(pid, 0) / 100,
             payments=totals.partner_payments.get(pid, 0),
             adjustments=totals.partner_adjustments.get(pid, 0),
         )

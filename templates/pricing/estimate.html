@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% from "pricing/_macros.html" import page_head, choices, job_dialog, new_job_values %}
+{% block title %}اقتراح سعر — {{ app_name }}{% endblock %}
+
+{% block content %}
+{{ page_head("اقتراح سعر", "أدخل بيانات العمل الجديد بدون السعر، ويقترح البرنامج سعر المتر من أعمالك السابقة.", "estimate") }}
+
+{% if not has_jobs %}
+<section class="card empty-state">
+  <p>لا توجد أعمال سابقة بعد. سجّل بعض أعمالك القديمة بأسعارها ونتيجتها أولًا، ثم ارجع هنا.</p>
+  <a class="btn btn--primary" href="/pricing">الذهاب إلى سجل الأعمال</a>
+</section>
+{% else %}
+<div class="estimate">
+  <section class="card">
+    <header class="card__header"><h2 class="card__title"><svg class="icon"><use href="#i-sparkles" /></svg>العمل الجديد</h2></header>
+    <form method="get" action="/pricing/estimate#result" class="form-grid">
+      <div class="span-full">{{ choices("kind", kinds, form.kind.value if form else "asphalt", "النوع") }}</div>
+      <div class="field"><label for="e-km">المسافة (كم)</label>
+        <input id="e-km" type="number" name="distance_km" min="0.1" step="0.1" value="{{ form.distance_km | plain if form else '' }}" required autofocus /></div>
+      <div class="field"><label for="e-diesel">سعر السولار الحالي</label>
+        <input id="e-diesel" type="number" name="diesel_price" min="0.01" step="0.01" value="{{ (form.diesel_price if form else latest_diesel) | plain if (form or latest_diesel) else '' }}" required /></div>
+      <div class="span-full">{{ choices("pressure", pressures, form.pressure.value if form else "normal", "ضغط الشغل على العربيات حاليًا") }}</div>
+      <div class="field"><label for="e-date">تاريخ العمل</label>
+        <input id="e-date" type="date" name="date" value="{{ (form.date if form and form.date else today).isoformat() }}" /></div>
+      <div class="actions span-full"><button type="submit" class="btn btn--primary btn--block"><svg class="icon"><use href="#i-sparkles" /></svg>اقترح السعر</button></div>
+      {% if error %}<p class="form-error span-full" role="alert">{{ error }}</p>{% endif %}
+    </form>
+  </section>
+
+  {% if result %}
+  {% set e = result.effects %}
+  <section class="card estimate__result" id="result" aria-live="polite">
+    <p class="estimate__label">السعر المقترح للمتر · {{ form.kind.label }} · {{ form.distance_km | num }} كم</p>
+    <p class="estimate__price">{{ result.price | num }}</p>
+    <p class="estimate__range">النطاق المعقول <strong>{{ result.low | num }}</strong> – <strong>{{ result.high | num }}</strong></p>
+    <p><span class="confidence confidence--{{ result.confidence }}"><svg class="icon"><use href="#{{ 'i-check' if result.confidence == 'high' else 'i-info' if result.confidence == 'medium' else 'i-alert' }}" /></svg>{{ result.confidence_label }}</span>
+      <span class="muted">· مبني على {{ result.comparables | length }} عمل ({{ result.same_kind }} من نفس النوع)</span></p>
+    {% for n in result.notes %}<p class="estimate__note"><svg class="icon"><use href="#i-alert" /></svg>{{ n }}</p>{% endfor %}
+    <dl class="effects">
+      <div><dt>كل كيلو إضافي</dt><dd>{{ e.per_km | num }}</dd></div>
+      <div><dt>كل جنيه في السولار</dt><dd>{{ e.per_diesel | num }}</dd></div>
+      <div><dt>كل درجة ضغط</dt><dd>{{ e.per_pressure | num }}</dd></div>
+      {% for k in kinds if k.value != 'asphalt' %}<div><dt>{{ k.label }} مقارنة بالأسفلت</dt><dd>{{ e.kind_offset[k] | num }}</dd></div>{% endfor %}
+    </dl>
+    <p class="form-hint">تأثيرات متعلَّمة من أعمالك (للمتر). السعر الذي كان «قليل» يُحسب أعلى بـ{{ fit_adjust | num }}%، و«عالي» أقل بـ{{ fit_adjust | num }}%، قبل المقارنة.</p>
+    <button type="button" class="btn btn--ghost" data-edit-dialog="jobDialog"
+      data-edit='{{ new_job_values(form.date or today, form.diesel_price, {"kind": form.kind.value, "distance_km": form.distance_km | plain, "pressure": form.pressure.value, "price": result.price | plain}) }}'>
+      <svg class="icon"><use href="#i-plus" /></svg>سجّل كعمل جديد بهذا السعر
+    </button>
+  </section>
+  {% endif %}
+</div>
+
+{% if result %}
+<section class="card card--flush">
+  <header class="card__header card__header--table">
+    <h2 class="card__title"><svg class="icon"><use href="#i-history" /></svg>الأعمال التي بُني عليها الاقتراح</h2>
+    <span class="muted">كل عمل سابق بعد تعديله لظروف العمل الجديد؛ الوزن حسب التشابه والحداثة</span>
+  </header>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>العمل</th><th>سعره</th><th>السعر المناسب</th><th>التعديلات</th><th>بعد التعديل</th><th>الوزن</th></tr></thead>
+      <tbody>
+        {% for c in result.comparables[:8] %}
+        <tr>
+          <td><span class="kind-tag"><span class="viz__key viz__key--dot viz-{{ c.job.kind.slot }}"></span><strong>{{ c.job.name }}</strong></span><br />
+            <span class="muted">{{ c.job.kind.label }} · {{ c.job.distance_km | num }} كم · سولار {{ c.job.diesel_price | num }} · ضغط {{ c.job.pressure.label }} · {{ c.job.start_date.strftime('%m/%Y') }}</span></td>
+          <td class="nowrap">{{ c.job.price | num }} <span class="fit fit--{{ c.job.fit.value }}">{{ c.job.fit.short }}</span></td>
+          <td>{{ c.fair | num }}</td>
+          <td class="steps">{% for label, amount in c.steps %}<span class="nowrap">{{ label }}: <strong dir="ltr">{{ '+' if amount > 0 }}{{ amount | num }}</strong></span>{% else %}<span class="muted">مطابق</span>{% endfor %}</td>
+          <td><strong>{{ c.adjusted | num }}</strong></td>
+          <td class="weight"><span class="weight__bar"><span style="inline-size: {{ (c.weight * 100) | round(1) }}%"></span></span>{{ (c.weight * 100) | num(0) }}%</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% if result.comparables | length > 8 %}<p class="form-hint card__foot">باقي الأعمال ({{ result.comparables | length - 8 }}) وزنها صغير.</p>{% endif %}
+</section>
+{% endif %}
+{% endif %}
+
+{{ job_dialog(kinds, pressures, fits, today, latest_diesel) }}
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', path='app.js') }}"></script>{% endblock %}

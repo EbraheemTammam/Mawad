@@ -248,7 +248,12 @@
     <h2 class="card__title"><svg class="icon"><use href="#i-users" /></svg>حساب {{ line.partner.name }} <span class="badge">{{ line.share_percent | num }}%</span></h2>
     <dl>
       {{ money_row(opening_label, line.balance.opening) }}
+      {% if line.expenses %}
+      {{ money_row("نصيب الفترة", line.share + line.expenses, sign="+") }}
+      {{ money_row("حصته من المصروفات", -line.expenses) }}
+      {% else %}
       {{ money_row("نصيب الفترة", line.share, sign="+") }}
+      {% endif %}
       {% if line.adjustments %}{{ money_row("تسويات", line.adjustments) }}{% endif %}
       {{ money_row("واصل", -line.payments) }}
       {% if line.held_back > 0.005 %}
@@ -266,6 +271,7 @@
     <dl>
       {{ money_row("إجمالي سعرنا", t.margin) }}
       {% if t.company_deductions %}{{ money_row("خصومات الشركة", -t.company_deductions) }}{% endif %}
+      {% if t.expenses %}{{ money_row("المصروفات", -t.expenses) }}{% endif %}
       {{ money_row("أنصبة الشركاء", -(t.partner_shares.values() | sum)) }}
       {{ money_row("صافي نصيبي", t.my_share, "ledger__row--total") }}
       {{ money_row("وارد نقدي", t.cash_in) }}

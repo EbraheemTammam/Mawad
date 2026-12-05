@@ -123,12 +123,13 @@ def period_workbook(
     ])
     for line in report.partners:
         s.pairs(f"حساب {line.partner.name} ({line.share_percent:g}%)", [
-            ("حساب سابق", line.balance.opening), ("نصيب الفترة", line.share), ("واصل", -line.payments),
+            ("حساب سابق", line.balance.opening), ("نصيب الفترة", line.share + line.expenses),
+            ("حصته من المصروفات", -line.expenses), ("واصل", -line.payments),
             ("تسويات", line.adjustments), ("الباقي", line.balance.closing),
             ("حصته من باقي الشركة", -line.held_back), ("المستحق له الآن", line.due_now),
         ])
     s.pairs("الملخص", [
-        ("إجمالي سعرنا", t.margin), ("خصومات الشركة", -t.company_deductions),
+        ("إجمالي سعرنا", t.margin), ("خصومات الشركة", -t.company_deductions), ("المصروفات", -t.expenses),
         ("أنصبة الشركاء", -sum(t.partner_shares.values())), ("صافي نصيبي", t.my_share),
         ("وارد نقدي", t.cash_in), ("منصرف نقدي", -t.cash_out),
         ("إجمالي نصيبي حتى الآن", report.cumulative_my_share),

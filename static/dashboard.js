@@ -8,6 +8,7 @@ document.querySelectorAll("[data-chart]").forEach((frame) => {
   const cross = svg.querySelector("[data-cross]");
   const dots = svg.querySelector("[data-dots]");
   const hits = [...svg.querySelectorAll("[data-tip]")];
+  const markers = [...svg.querySelectorAll(".viz__points circle")]; // scatter only
   let current = -1;
 
   const render = (tip) => {
@@ -19,13 +20,18 @@ document.querySelectorAll("[data-chart]").forEach((frame) => {
     for (const row of tip.rows) {
       const line = document.createElement("p");
       line.className = "viz__tip-row";
-      const key = document.createElement("span");
-      key.className = `viz__key viz__key--line viz-${row.key}`;
+      if (row.key) {
+        const key = document.createElement("span");
+        key.className = `viz__key viz__key--${row.kind === "dot" ? "dot" : "line"} viz-${row.key}`;
+        line.append(key);
+      } else if (row.kind === "dot") {
+        line.append(Object.assign(document.createElement("span"), { className: "viz__key viz__key--blank" }));
+      }
       const value = document.createElement("strong");
       value.textContent = row.value;
       const name = document.createElement("span");
       name.textContent = row.name;
-      line.append(key, value, name);
+      line.append(value, name);
       box.append(line);
     }
     if (tip.note) {
@@ -44,9 +50,12 @@ document.querySelectorAll("[data-chart]").forEach((frame) => {
     render(tip);
     hits.forEach((h, j) => h.classList.toggle("is-active", j === i));
     const cx = Number(hit.dataset.cx);
-    cross.setAttribute("x1", cx);
-    cross.setAttribute("x2", cx);
-    cross.classList.add("is-on");
+    if (cross) {
+      cross.setAttribute("x1", cx);
+      cross.setAttribute("x2", cx);
+      cross.classList.add("is-on");
+    }
+    markers.forEach((m, j) => m.classList.toggle("is-active", String(j) === hit.dataset.point));
     dots.replaceChildren();
     for (const row of tip.rows.filter((r) => r.kind === "line")) {
       const dot = document.createElementNS(SVG, "circle");
@@ -68,7 +77,8 @@ document.querySelectorAll("[data-chart]").forEach((frame) => {
   const hide = () => {
     current = -1;
     box.hidden = true;
-    cross.classList.remove("is-on");
+    cross?.classList.remove("is-on");
+    markers.forEach((m) => m.classList.remove("is-active"));
     dots.replaceChildren();
     hits.forEach((h) => h.classList.remove("is-active"));
   };

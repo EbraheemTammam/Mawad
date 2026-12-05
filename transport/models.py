@@ -131,6 +131,7 @@ class TxnKind(StrEnum):
     COMPANY_ADVANCE = "company_advance"
     OWN_ADVANCE = "own_advance"
     COMPANY_DEDUCTION = "company_deduction"
+    EXPENSE = "expense"
     TRUCK_PAYMENT = "truck_payment"
     PARTNER_PAYMENT = "partner_payment"
     PARTNER_ADJUSTMENT = "partner_adjustment"
@@ -149,6 +150,7 @@ TXN_LABELS = {
     TxnKind.COMPANY_ADVANCE: "عهدة من الشركة",
     TxnKind.OWN_ADVANCE: "عهدة مني لمالك",
     TxnKind.COMPANY_DEDUCTION: "خصم من الشركة",
+    TxnKind.EXPENSE: "مصروفات",
     TxnKind.TRUCK_PAYMENT: "واصل للعربيات",
     TxnKind.PARTNER_PAYMENT: "واصل لشريك",
     TxnKind.PARTNER_ADJUSTMENT: "تسوية حساب شريك",
@@ -159,6 +161,7 @@ TXN_HINTS = {
     TxnKind.COMPANY_ADVANCE: "دفعتها الشركة مقدمًا — تُخصم من حساب الشركة، ومن حساب المالك لو استلمها مالك عربيات.",
     TxnKind.OWN_ADVANCE: "دفعتها أنا لمالك عربيات — تُخصم من حسابه فقط.",
     TxnKind.COMPANY_DEDUCTION: "خصمته الشركة (غرامة/فرق) — يُخصم من حساب الشركة ويتحمله الشركاء حسب النسب.",
+    TxnKind.EXPENSE: "مصروف دفعته على الشغل (سولار، صيانة، إكراميات...) — يُخصم من الربح ويتحمله كل شريك حسب نسبته.",
     TxnKind.TRUCK_PAYMENT: "دفعة لمالك عربيات (مباشرة أو عن طريق شريك).",
     TxnKind.PARTNER_PAYMENT: "دفعة من نصيب الشريك.",
     TxnKind.PARTNER_ADJUSTMENT: "إضافة (+) أو خصم (−) على حساب الشريك.",

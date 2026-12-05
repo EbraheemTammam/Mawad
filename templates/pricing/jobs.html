@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% from "pricing/_macros.html" import page_head, job_dialog, new_job_values %}
+{% block title %}سجل الأعمال — {{ app_name }}{% endblock %}
+
+{% block content %}
+{{ page_head("سجل الأعمال", "سجل أعمالك السابقة وأسعارها ونتيجتها، ليقترح عليك البرنامج سعر الأعمال الجديدة.", "jobs") }}
+
+<section class="card card--flush" id="jobs">
+  <header class="card__header card__header--table">
+    <h2 class="card__title"><svg class="icon"><use href="#i-history" /></svg>سجل الأعمال <span class="badge">{{ jobs | length }}</span></h2>
+    <button type="button" class="btn btn--primary" data-edit-dialog="jobDialog" data-edit='{{ new_job_values(today, latest_diesel) }}'>
+      <svg class="icon"><use href="#i-plus" /></svg>إضافة عمل
+    </button>
+  </header>
+  <div class="table-wrap table-wrap--tall">
+    <table class="table">
+      <thead>
+        <tr><th>العمل</th><th>النوع</th><th>الفترة</th><th>المسافة</th><th>السولار</th><th>ضغط الشغل</th><th>سعر المتر</th><th>السعر كان</th><th>الكمية</th><th><span class="sr-only">إجراءات</span></th></tr>
+      </thead>
+      <tbody>
+        {% for j in jobs %}
+        <tr>
+          <td><strong>{{ j.name }}</strong>{% if j.notes %}<br /><span class="muted">{{ j.notes }}</span>{% endif %}</td>
+          <td class="nowrap"><span class="kind-tag"><span class="viz__key viz__key--dot viz-{{ j.kind.slot }}"></span>{{ j.kind.label }}</span></td>
+          <td class="nowrap">{{ j.period }}</td>
+          <td class="nowrap">{{ j.distance_km | num }} كم</td>
+          <td>{{ j.diesel_price | num }}</td>
+          <td>{{ j.pressure.label }}</td>
+          <td><strong>{{ j.price | num }}</strong></td>
+          <td><span class="fit fit--{{ j.fit.value }}">{{ j.fit.short }}</span></td>
+          <td>{{ j.quantity_m3 | num if j.quantity_m3 else '—' }}</td>
+          <td class="row-actions">
+            <button type="button" class="btn btn--icon btn--ghost" title="تعديل" aria-label="تعديل" data-edit-dialog="jobDialog"
+              data-edit='{{ {"action": "/pricing/jobs/" ~ j.id, "kind": j.kind.value, "title": j.title, "start_date": j.start_date.isoformat(), "end_date": j.end_date.isoformat() if j.end_date else "", "distance_km": j.distance_km | plain, "diesel_price": j.diesel_price | plain, "pressure": j.pressure.value, "price": j.price | plain, "quantity_m3": j.quantity_m3 | plain if j.quantity_m3 else "", "fit": j.fit.value, "notes": j.notes} | tojson }}'>
+              <svg class="icon"><use href="#i-pencil" /></svg>
+            </button>
+            <form method="post" action="/pricing/jobs/{{ j.id }}/delete" data-confirm="حذف «{{ j.name }}»؟">
+              <button type="submit" class="btn btn--icon btn--ghost btn--danger" title="حذف" aria-label="حذف"><svg class="icon"><use href="#i-trash" /></svg></button>
+            </form>
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="10" class="empty">لا توجد أعمال بعد. أضف أعمالك السابقة بأسعارها ونتيجتها (قليل/مناسب/عالي) ليبدأ البرنامج في اقتراح الأسعار.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{{ job_dialog(kinds, pressures, fits, today, latest_diesel) }}
+{% include "partials/confirm_dialog.html" %}
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', path='app.js') }}"></script>{% endblock %}
