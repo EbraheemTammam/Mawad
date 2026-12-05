@@ -109,6 +109,11 @@ class OwnerAccount:
         seen = dict.fromkeys(scope.trucks[t.truck_id].full_plate for t in self.trips)
         return list(seen)
 
+    def plate_columns(self, scope: Scope) -> tuple[list[str], list[str]]:
+        """Letters and numbers of each truck, as two parallel lists (one line per truck)."""
+        trucks = [scope.trucks[tid] for tid in dict.fromkeys(t.truck_id for t in self.trips)]
+        return [t.plate_letters or "—" for t in trucks], [t.plate for t in trucks]
+
 
 def company_account(scope: Scope) -> Account:
     t = [r.totals for r in scope.reports]
@@ -163,6 +168,10 @@ def cell(value: object) -> str:
     if isinstance(value, list | tuple):
         return "\n".join(ar(v) for v in value)
     return ar(value)
+
+
+def plate_cells(truck: Truck) -> tuple[str, str]:
+    return truck.plate_letters or "—", truck.plate
 
 
 def money(value: float | None) -> str:
@@ -318,11 +327,11 @@ def company_pdf(scope: Scope) -> BytesIO:
     doc.section("النقلات")
     if trips:
         doc.table(
-            ["التاريخ", "العربية", "التكعيب", "عدد النقل", "خصم م³", "الكمية م³", "المسافة كم", "سعر الوحدة", "الإجمالي"],
-            [[f"{t.date:%d/%m/%Y}", scope.trucks[t.truck_id].full_plate, qty(t.capacity_m3), t.trips, qty(t.deduction_m3),
+            ["التاريخ", "حروف اللوحة", "أرقام اللوحة", "التكعيب", "عدد النقل", "خصم م³", "الكمية م³", "المسافة كم", "سعر الوحدة", "الإجمالي"],
+            [[f"{t.date:%d/%m/%Y}", *plate_cells(scope.trucks[t.truck_id]), qty(t.capacity_m3), t.trips, qty(t.deduction_m3),
               qty(t.quantity), qty(t.distance_km), money(t.unit_price), money(t.company_amount)] for t in trips],
-            [1.25, 1.5, 0.8, 0.8, 0.75, 0.95, 0.9, 0.95, 1.2],
-            total=["الإجمالي", "", "", sum(t.trips for t in trips), "", qty(sum(t.quantity for t in trips)), "", "",
+            [1.2, 1.05, 1.0, 0.75, 0.75, 0.7, 0.9, 0.85, 0.9, 1.15],
+            total=["الإجمالي", "", "", "", sum(t.trips for t in trips), "", qty(sum(t.quantity for t in trips)), "", "",
                    money(sum(t.company_amount for t in trips))],
             strong_last_col=True,
         )
@@ -332,12 +341,12 @@ def company_pdf(scope: Scope) -> BytesIO:
             per_truck[t.truck_id].append(t)
         doc.section("ملخص حسب العربية")
         doc.table(
-            ["العربية", "عدد النقل", "الكمية م³", "الإجمالي"],
-            [[scope.trucks[tid].full_plate, sum(t.trips for t in ts), qty(sum(t.quantity for t in ts)),
+            ["حروف اللوحة", "أرقام اللوحة", "عدد النقل", "الكمية م³", "الإجمالي"],
+            [[*plate_cells(scope.trucks[tid]), sum(t.trips for t in ts), qty(sum(t.quantity for t in ts)),
               money(sum(t.company_amount for t in ts))]
              for tid, ts in sorted(per_truck.items(), key=lambda kv: -sum(t.quantity for t in kv[1]))],
-            [2, 1, 1.2, 1.4],
-            total=["الإجمالي", sum(t.trips for t in trips), qty(sum(t.quantity for t in trips)),
+            [1.2, 1.2, 1, 1.2, 1.4],
+            total=["الإجمالي", "", sum(t.trips for t in trips), qty(sum(t.quantity for t in trips)),
                    money(sum(t.company_amount for t in trips))],
         )
     else:
@@ -366,11 +375,11 @@ def _owner_page(doc: Doc, scope: Scope, acc: OwnerAccount) -> None:
     doc.section("النقلات")
     if acc.trips:
         doc.table(
-            ["التاريخ", "العربية", "التكعيب", "عدد النقل", "خصم م³", "الكمية م³", "المسافة كم", "سعر العربية", "الإجمالي"],
-            [[f"{t.date:%d/%m/%Y}", scope.trucks[t.truck_id].full_plate, qty(t.capacity_m3), t.trips, qty(t.deduction_m3),
+            ["التاريخ", "حروف اللوحة", "أرقام اللوحة", "التكعيب", "عدد النقل", "خصم م³", "الكمية م³", "المسافة كم", "سعر العربية", "الإجمالي"],
+            [[f"{t.date:%d/%m/%Y}", *plate_cells(scope.trucks[t.truck_id]), qty(t.capacity_m3), t.trips, qty(t.deduction_m3),
               qty(t.quantity), qty(t.distance_km), money(t.truck_price), money(t.truck_amount)] for t in acc.trips],
-            [1.25, 1.5, 0.8, 0.8, 0.75, 0.95, 0.9, 0.95, 1.2],
-            total=["الإجمالي", "", "", sum(t.trips for t in acc.trips), "", qty(sum(t.quantity for t in acc.trips)), "", "",
+            [1.2, 1.05, 1.0, 0.75, 0.75, 0.7, 0.9, 0.85, 0.9, 1.15],
+            total=["الإجمالي", "", "", "", sum(t.trips for t in acc.trips), "", qty(sum(t.quantity for t in acc.trips)), "", "",
                    money(sum(t.truck_amount for t in acc.trips))],
             strong_last_col=True,
         )
@@ -404,11 +413,11 @@ def trucks_pdf(scope: Scope) -> BytesIO:
     doc = Doc(title, scope.range_name)
     doc.heading(title, scope.company.name, scope.range_name, scope.range_dates)
     doc.table(
-        ["المالك", "العربيات", "عدد النقل", "الكمية م³", "حساب سابق", "حساب النقل", "العهدة", "واصل", "الباقي"],
-        [[a.name, a.plates(scope), a.trip_count, qty(a.quantity), money(a.account.opening),
+        ["المالك", "حروف اللوحة", "أرقام اللوحة", "عدد النقل", "الكمية م³", "حساب سابق", "حساب النقل", "العهدة", "واصل", "الباقي"],
+        [[a.name, *a.plate_columns(scope), a.trip_count, qty(a.quantity), money(a.account.opening),
           money(a.amount), money(a.advances), money(a.payments), money(a.account.closing)] for a in accounts],
-        [1.45, 1.55, 0.65, 0.85, 1, 1.05, 0.95, 0.95, 1.05],
-        total=["الإجمالي", "", sum(a.trip_count for a in accounts), qty(sum(a.quantity for a in accounts)),
+        [1.35, 1.0, 0.95, 0.6, 0.8, 0.95, 1.0, 0.9, 0.9, 1.0],
+        total=["الإجمالي", "", "", sum(a.trip_count for a in accounts), qty(sum(a.quantity for a in accounts)),
                money(sum(a.account.opening for a in accounts)), money(sum(a.amount for a in accounts)),
                money(sum(a.advances for a in accounts)), money(sum(a.payments for a in accounts)),
                money(sum(a.account.closing for a in accounts))],
