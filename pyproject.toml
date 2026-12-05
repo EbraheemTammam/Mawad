@@ -1,6 +1,6 @@
 [project]
 name = "mawad"
-version = "2.1.0"
+version = "2.2.0"
 description = "Work Ledger — desktop app for tracking loader rental and truck transport work"
 requires-python = ">=3.11"
 dependencies = [

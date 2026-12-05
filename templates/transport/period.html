@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "transport/_macros.html" import trip_fields, txn_fields, money_row, company_switcher, plate_chip %}
+{% from "pricing/_macros.html" import choices %}
 {% set p = report.period %}
 {% set t = report.totals %}
 {% set opening_label = "حساب قديم (بداية جديدة)" if report.period.fresh_start else "حساب سابق" %}
@@ -28,6 +29,7 @@
     </a>
     <button type="button" class="btn btn--ghost" data-open="periodDialog"><svg class="icon"><use href="#i-pencil" /></svg>تعديل</button>
     <a class="btn btn--excel" href="{{ url_for('export_period', id=p.id) }}"><svg class="icon"><use href="#i-sheet" /></svg>Excel</a>
+    <button type="button" class="btn btn--pdf" data-open="statementDialog"><svg class="icon"><use href="#i-file" /></svg>كشف حساب PDF</button>
   </div>
 </section>
 
@@ -143,7 +145,7 @@
   <div class="table-wrap">
     <table class="table">
       <thead>
-        <tr><th>المالك</th><th>العربيات</th><th>عدد النقل</th><th>إجمالي الكمية</th><th>{{ opening_label }}</th><th>حساب الفترة</th><th>العهدة</th><th>واصل</th><th>الباقي</th></tr>
+        <tr><th>المالك</th><th>العربيات</th><th>عدد النقل</th><th>إجمالي الكمية</th><th>{{ opening_label }}</th><th>حساب الفترة</th><th>العهدة</th><th>واصل</th><th>الباقي</th><th><span class="sr-only">كشف حساب</span></th></tr>
       </thead>
       <tbody>
         {% for line in report.owner_lines %}
@@ -157,9 +159,10 @@
           <td>{{ line.advances | num if line.advances else '' }}</td>
           <td>{{ line.payments | num if line.payments else '' }}</td>
           <td class="{{ 'is-negative' if line.closing < -0.005 }}"><strong>{{ line.closing | num }}</strong></td>
+          <td class="row-actions">{% if line.owner %}<a class="btn btn--icon btn--ghost" href="{{ url_for('statement_pdf') }}?kind=owner&from_id={{ p.id }}&owner_id={{ line.owner.id }}" title="كشف حساب {{ line.owner.name }} (PDF)" aria-label="كشف حساب {{ line.owner.name }} PDF"><svg class="icon"><use href="#i-file" /></svg></a>{% endif %}</td>
         </tr>
         {% else %}
-        <tr><td colspan="9" class="empty">لا توجد بيانات.</td></tr>
+        <tr><td colspan="10" class="empty">لا توجد بيانات.</td></tr>
         {% endfor %}
       </tbody>
       {% if report.owner_lines %}
@@ -169,7 +172,7 @@
           <td colspan="2">الإجمالي</td><td>{{ t.trips }}</td><td>{{ t.quantity | num }}</td>
           <td>{{ lines | sum(attribute='opening') | num }}</td><td>{{ t.truck_amount | num }}</td>
           <td>{{ lines | sum(attribute='advances') | num }}</td><td>{{ lines | sum(attribute='payments') | num }}</td>
-          <td>{{ report.trucks.closing | num }}</td>
+          <td>{{ report.trucks.closing | num }}</td><td></td>
         </tr>
       </tfoot>
       {% endif %}
@@ -346,6 +349,28 @@
   </form>
 </dialog>
 
+<dialog id="statementDialog" class="dialog" aria-labelledby="statementDialogTitle">
+  <form method="get" action="{{ url_for('statement_pdf') }}" class="form-grid" data-statement>
+    <header class="dialog__header span-full">
+      <h2 id="statementDialogTitle" class="card__title"><svg class="icon"><use href="#i-file" /></svg>كشف حساب PDF</h2>
+      <button type="button" class="btn btn--icon btn--ghost" data-close aria-label="إغلاق"><svg class="icon"><use href="#i-x" /></svg></button>
+    </header>
+    <div class="span-full">{{ choices("kind", [{"value": "company", "label": "الشركة"}, {"value": "trucks", "label": "كل العربيات"}, {"value": "owner", "label": "مالك واحد"}], "company", "الكشف") }}</div>
+    <div class="field span-full" data-statement-owner hidden>
+      <label for="st-owner">المالك</label>
+      <select id="st-owner" name="owner_id" required disabled>
+        {% for o in owner_map.values() | sort(attribute="name") %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field"><label for="st-from">من فترة</label>
+      <select id="st-from" name="from_id">{% for x in periods | reverse %}<option value="{{ x.id }}" {{ 'selected' if x.id == p.id }}>{{ x.name }} ({{ x.start_date.strftime('%d/%m') }})</option>{% endfor %}</select></div>
+    <div class="field"><label for="st-to">إلى فترة</label>
+      <select id="st-to" name="to_id">{% for x in periods | reverse %}<option value="{{ x.id }}" {{ 'selected' if x.id == p.id }}>{{ x.name }} ({{ x.start_date.strftime('%d/%m') }})</option>{% endfor %}</select></div>
+    <p class="form-hint span-full">كشف الشركة بأسعار الشركة فقط، وكشف العربيات بأسعار العربيات فقط؛ لا يظهر فيهما سعرنا ولا أنصبة الشركاء. كل مالك على صفحة مستقلة.</p>
+    <div class="actions span-full"><button type="submit" class="btn btn--pdf"><svg class="icon"><use href="#i-download" /></svg>تنزيل PDF</button><button type="button" class="btn btn--ghost" data-close>إلغاء</button></div>
+  </form>
+</dialog>
+
 <dialog id="periodDialog" class="dialog" aria-labelledby="periodDialogTitle">
   <form method="post" action="{{ url_for('update_period', id=p.id) }}" class="form-grid">
     <header class="dialog__header span-full">
@@ -390,4 +415,19 @@
 {% block scripts %}
 <script src="{{ url_for('static', path='app.js') }}"></script>
 <script src="{{ url_for('static', path='transport.js') }}"></script>
+<script>
+  // Statement dialog: the owner picker only for "one owner"; close after the download starts.
+  (() => {
+    const form = document.querySelector("[data-statement]");
+    const field = form.querySelector("[data-statement-owner]");
+    const sync = () => {
+      const one = form.elements.kind.value === "owner";
+      field.hidden = !one;
+      field.querySelector("select").disabled = !one;
+    };
+    form.addEventListener("change", sync);
+    form.addEventListener("submit", () => setTimeout(() => form.closest("dialog").close(), 0));
+    sync();
+  })();
+</script>
 {% endblock %}

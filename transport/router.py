@@ -10,6 +10,7 @@ from templating import templates
 from . import dashboard as dash
 from . import exports
 from . import repository as repo
+from . import statements
 from .accounting import PeriodReport, build_report
 from .models import (
     WEEKDAYS_AR,
@@ -258,6 +259,51 @@ def delete_period(request: Request, id: int):
     if not repo.delete_period(id):
         raise HTTPException(400, "Only empty periods can be deleted.")
     return redirect(str(request.url_for("periods_page")))
+
+
+STATEMENT_KINDS = {"company": "كشف حساب الشركة", "trucks": "كشف حساب العربيات", "owner": "كشف حساب"}
+
+
+@router.get("/statement.pdf")
+def statement_pdf(kind: str, from_id: int, to_id: int | None = None, owner_id: int | None = None):
+    """PDF statement over the periods from `from_id` to `to_id` (inclusive, same company)."""
+    if kind not in STATEMENT_KINDS or (kind == "owner" and not owner_id):
+        raise HTTPException(400, "Unknown statement")
+    first, last = require_period(from_id), require_period(to_id or from_id)
+    if first.company_id != last.company_id:
+        raise HTTPException(400, "Periods of different companies")
+    if (last.start_date, last.id) < (first.start_date, first.id):
+        first, last = last, first
+    company = next(c for c in repo.companies() if c.id == first.company_id)
+    trucks = {t.id: t for t in repo.trucks()}
+    partners = {p.id: p for p in repo.partners()}
+    owners = {o.id: o for o in repo.owners()}
+    if kind == "owner" and owner_id not in owners:
+        raise HTTPException(404, "Owner not found")
+
+    history, reports, trips, txns = [], [], [], []
+    inside = False
+    for p in repo.periods(company.id):
+        data = (p, repo.trips(p.id), repo.transactions(p.id), repo.period_shares(p.id))
+        history.append(data)
+        inside = inside or p.id == first.id
+        if inside:
+            reports.append(build_report(p, history, trucks, partners, owners))
+            trips += data[1]
+            txns += data[2]
+        if p.id == last.id:
+            break
+    scope = statements.Scope(company, reports, trips, txns, trucks, owners)
+    match kind:
+        case "company":
+            buffer, name = statements.company_pdf(scope), f"{STATEMENT_KINDS[kind]} {company.name}"
+        case "trucks":
+            buffer, name = statements.trucks_pdf(scope), STATEMENT_KINDS[kind]
+        case _:
+            buffer, name = statements.owner_pdf(scope, owner_id), f"{STATEMENT_KINDS[kind]} {owners[owner_id].name}"
+    filename = f"{name} - {scope.range_name}.pdf"
+    return StreamingResponse(buffer, media_type="application/pdf",
+                             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"})
 
 
 @router.get("/periods/{id}/export")

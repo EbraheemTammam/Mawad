@@ -129,7 +129,7 @@ def main() -> None:
     venv_python = install_requirements(work, python)
 
     step("Building the executable (PyInstaller, ~1-2 minutes)")
-    run_windows(venv_python, "build.py", "--log-level", "WARN", cwd=src)
+    run_windows(venv_python, "build.py", "--log-level", "ERROR", cwd=src)
     built = src / "dist" / f"{APP_NAME}.exe"
     if not built.exists():
         sys.exit("Build finished but the .exe was not found.")
